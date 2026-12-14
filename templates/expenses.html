@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Xarajatlar — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_finance_tabs.html" %}
+<h1>Xarajatlar</h1>
+<div class="card">
+  <h2>➕ Yangi xarajat</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg">
+        <label>Kategoriya</label>
+        <select name="category">{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select>
+      </div>
+      <div class="fg"><label>Summa (so'm) *</label><input type="number" name="amount" required min="1000"></div>
+      <div class="fg"><label>Sana</label><input type="date" name="expense_date" value="{{ today_str }}"></div>
+      <div class="fg">
+        <label>Filial</label>
+        <select name="branch_id"><option value="">Umumiy</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select>
+      </div>
+    </div>
+    <div class="fg"><label>Tavsif</label><input name="description" placeholder="Izoh..."></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+<div class="card">
+  <table>
+    <thead><tr><th>Sana</th><th>Kategoriya</th><th>Filial</th><th>Summa</th><th>Tavsif</th><th>Amal</th></tr></thead>
+    <tbody>
+      {% for e in expenses %}
+      <tr>
+        <td>{{ e.expense_date }}</td>
+        <td><span class="badge warn">{{ e.category }}</span></td>
+        <td>{{ e.branch_name or 'Umumiy' }}</td>
+        <td><strong>{{ e.amount | money }} so'm</strong></td>
+        <td>{{ e.description }}</td>
+        <td>
+          <form method="post" action="{{ url_for('expense_delete', xid=e.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm danger">O'chirish</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

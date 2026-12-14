@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Baholar — {{ group.name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>Baholar: {{ group.name }}</h1>
+  <a class="btn" href="{{ url_for('group_view', gid=group.id) }}">← Guruhga qaytish</a>
+</div>
+<div class="card">
+  <h2>Yangi baho kiritish</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Mavzu / Nazorat nomi</label><input name="title" required placeholder="1-modul imtihoni"></div>
+      <div class="fg">
+        <label>Turi</label>
+        <select name="grade_type">{% for gt in grade_types %}<option value="{{ gt }}">{{ gt }}</option>{% endfor %}</select>
+      </div>
+      <div class="fg"><label>Maksimal ball</label><input type="number" name="max_score" value="100"></div>
+      <div class="fg"><label>Sana</label><input type="date" name="grade_date" value="{{ today_str }}"></div>
+    </div>
+    <table>
+      <thead><tr><th>O'quvchi</th><th>Ball</th></tr></thead>
+      <tbody>
+        {% for m in members %}
+        <tr>
+          <td>{{ m.full_name }}</td>
+          <td><input type="number" step="0.5" name="score_{{ m.id }}" placeholder="0 - 100" style="padding:6px 10px;border:var(--bd);border-radius:6px;width:140px;"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div style="margin-top:14px;"><button class="btn primary">Baholarni saqlash</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>So'nggi baholar</h2>
+  <table>
+    <thead><tr><th>Sana</th><th>O'quvchi</th><th>Mavzu</th><th>Turi</th><th>Ball</th></tr></thead>
+    <tbody>
+      {% for g in recent_grades %}
+      <tr>
+        <td>{{ g.grade_date }}</td>
+        <td>{{ g.student_name }}</td>
+        <td>{{ g.title }}</td>
+        <td><span class="badge info">{{ g.grade_type }}</span></td>
+        <td><strong>{{ g.score }} / {{ g.max_score }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

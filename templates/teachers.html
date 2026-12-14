@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}O'qituvchilar va KPI Maosh — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_academic_tabs.html" %}
+<div class="head-row">
+  <h1>✨ O'qituvchilar va KPI Maosh Vedomosti</h1>
+  {% if session.user.role in ['admin', 'manager'] %}
+  <a class="btn primary" href="{{ url_for('teacher_add') }}">+ Yangi o'qituvchi</a>
+  {% endif %}
+</div>
+<div class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>O'qituvchi</th>
+        <th>Guruh / O'quvchi</th>
+        <th>Dars / Davomat</th>
+        <th>Asosiy ulush</th>
+        <th>Soatbay + KPI Bonus</th>
+        <th>Jami maosh</th>
+        <th>To'langan</th>
+        <th>Amal</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in teachers %}
+      <tr>
+        <td>
+          <div class="name-cell">
+            <span class="row-av av-c{{ t.id % 4 }}">{{ t.full_name | initials }}</span>
+            <div><a href="{{ url_for('teacher_view', tid=t.id) }}">{{ t.full_name }}</a><br><small style="color:var(--muted);">{{ t.specialty }}</small></div>
+          </div>
+        </td>
+        <td>{{ t.group_count }} guruh · {{ t.student_count }} o'quvchi</td>
+        <td>{{ t.lessons_count }} dars · <span class="badge {{ 'ok' if t.att_rate >= 85 else 'warn' }}">{{ t.att_rate|round|int }}%</span></td>
+        <td>{{ t.monthly_salary | money }} <small>({{ t.salary_percent|int }}%)</small></td>
+        <td>{{ (t.hourly_bonus + t.kpi_bonus) | money }} so'm{% if t.kpi_bonus > 0 %} <span class="badge ok">+5% KPI</span>{% endif %}</td>
+        <td><strong style="color:var(--primary);">{{ t.kpi_total | money }} so'm</strong></td>
+        <td>{{ t.total_paid | money }} so'm</td>
+        <td style="display:flex;gap:5px;">
+          <a class="btn sm" href="{{ url_for('teacher_view', tid=t.id) }}">To'lash</a>
+          {% if session.user.role in ['admin', 'manager'] %}
+          <a class="btn sm" href="{{ url_for('teacher_edit', tid=t.id) }}">Tahrir</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

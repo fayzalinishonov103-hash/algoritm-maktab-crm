@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Guruhlar — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>Guruhlar</h1>
+  {% if session.user.role in ['admin', 'manager'] %}
+  <a class="btn primary" href="{{ url_for('group_add') }}">+ Yangi guruh</a>
+  {% endif %}
+</div>
+<div class="card">
+  <table>
+    <thead><tr><th>Guruh</th><th>Kurs</th><th>O'qituvchi</th><th>Jadval</th><th>Xona</th><th>O'quvchilar</th><th>Amal</th></tr></thead>
+    <tbody>
+      {% for g in groups %}
+      <tr>
+        <td><a href="{{ url_for('group_view', gid=g.id) }}">{{ g.name }}</a></td>
+        <td>{{ g.course_name }}</td>
+        <td>{{ g.teacher_name or '—' }}</td>
+        <td>{{ g.schedule_days }} · {{ g.schedule_time }}</td>
+        <td>{{ g.room_name or '—' }}</td>
+        <td><span class="badge info">{{ g.student_count }} / {{ g.max_students }}</span></td>
+        <td>
+          <a class="btn sm" href="{{ url_for('attendance', gid=g.id) }}">Davomat</a>
+          <a class="btn sm" href="{{ url_for('grades_page', gid=g.id) }}">Baholar</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

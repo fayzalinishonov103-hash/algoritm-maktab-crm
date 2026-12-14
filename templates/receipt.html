@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Chek {{ p.receipt_no }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:440px;margin:20px auto;text-align:center;">
+  <h2 style="justify-content:center;">{{ site.school_name }}</h2>
+  <p style="color:var(--muted);margin-top:-8px;">{{ site.school_subtitle }}</p>
+  <hr style="border:none;border-top:1px dashed var(--line);margin:14px 0;">
+  <p><strong>Chek №:</strong> <code>{{ p.receipt_no }}</code></p>
+  <p><strong>Sana:</strong> {{ p.payment_date }}</p>
+  <p><strong>O'quvchi:</strong> {{ p.student_name }} ({{ p.phone }})</p>
+  <p><strong>Guruh:</strong> {{ p.group_name or '—' }}</p>
+  <p style="font-size:22px;font-weight:800;color:var(--primary);">{{ p.amount | money }} so'm</p>
+  <p><strong>Usul:</strong> {{ p.method }}</p>
+  <div style="margin:16px auto;max-width:140px;">{{ qr_svg | safe }}</div>
+  <button class="btn primary" onclick="window.print()">🖨️ Chop etish</button>
+  <a class="btn" href="{{ url_for('payments') }}">Orqaga</a>
+</div>
+{% endblock %}

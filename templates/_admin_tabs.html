@@ -1,0 +1,8 @@
+{% set ep = request.endpoint or '' %}
+<div class="subtabs">
+  <a class="{{ 'on' if ep == 'settings_page' }}" href="{{ url_for('settings_page') }}">⚙️ Maktab sozlamalari</a>
+  <a class="{{ 'on' if ep == 'branches_page' }}" href="{{ url_for('branches_page') }}">🏛️ Filiallar va xonalar</a>
+  <a class="{{ 'on' if ep == 'users' }}" href="{{ url_for('users') }}">🛡️ Xodimlar</a>
+  <a class="{{ 'on' if ep == 'audit' }}" href="{{ url_for('audit') }}">📑 Audit jurnal</a>
+  <a class="{{ 'on' if ep == 'backup' }}" href="{{ url_for('backup') }}">☁️ Zaxira nusxa</a>
+</div>

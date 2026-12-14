@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Filiallar Taqqoslash — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_finance_tabs.html" %}
+<div class="head-row">
+  <div>
+    <h1 style="margin-bottom:4px;">🏛️ Filiallar Taqqoslash Analitikasi</h1>
+    <div style="color:var(--muted);font-size:13px;">Barcha filiallarning shu oydagi tushumi, xarajati, to'lishi va lid konversiyasi yonma-yon.</div>
+  </div>
+  <a class="btn" href="{{ url_for('branches_page') }}">⚙️ Filiallarni boshqarish</a>
+</div>
+
+<div class="grid-2">
+  {% for s in stats %}
+  <div class="card" style="{{ 'border: 2px solid var(--primary);' if s.branch.id == best_id }}">
+    <div class="head-row" style="margin-bottom:10px;">
+      <h2 style="margin:0;">{{ s.branch.name }}</h2>
+      {% if s.branch.id == best_id %}<span class="badge ok">🏆 Yetakchi filial</span>{% endif %}
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">{{ s.branch.address }} · {{ s.branch.phone }}</div>
+    <div class="grid-4" style="margin-bottom:12px;">
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700;">O'QUVCHILAR</div><strong style="font-size:18px;">{{ s.students }}</strong></div>
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700;">GURUHLAR</div><strong style="font-size:18px;">{{ s.groups }} ({{ s.fill_pct }}%)</strong></div>
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700;">KONVERSIYA</div><strong style="font-size:18px;">{{ s.conv_pct }}%</strong></div>
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700;">QARZ</div><strong style="font-size:16px;color:var(--red);">{{ s.debt | money }}</strong></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+      <span>Tushum: <strong style="color:var(--accent);">{{ s.income | money }} so'm</strong></span>
+      <span>Xarajat: <strong style="color:var(--red);">{{ s.expense | money }} so'm</strong></span>
+    </div>
+    <div style="font-size:14px;font-weight:800;margin-bottom:6px;">Sof natija: {{ s.net | money }} so'm</div>
+    {% set bar_pct = (s.net / max_net * 100)|round|int if max_net > 0 and s.net > 0 else 4 %}
+    <div class="progress-track"><div class="progress-fill" style="width:{{ [bar_pct, 100]|min }}%;"></div></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

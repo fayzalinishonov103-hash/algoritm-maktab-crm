@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Lidlar (Kanban) — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <div>
+    <h1 style="margin-bottom:4px;">🎯 Lidlar — Kanban Doska</h1>
+    <div style="color:var(--muted);font-size:13px;">Kartochkalarni sichqoncha bilan sudrab boshqa bosqichga o'tkazing.</div>
+  </div>
+  <a class="btn primary" href="{{ url_for('lead_add') }}">✨ Yangi lid</a>
+</div>
+
+{% set col_names = {
+  'yangi': '🆕 Yangi',
+  'qabul_qilindi': '📞 Qabul qilindi',
+  'sinov_darsi': '🎓 Sinov darsi',
+  'kutilmoqda': '⏳ Kutilmoqda',
+  'yozildi': '✅ Yozildi'
+} %}
+
+<div class="kanban-wrap">
+  {% for st, label in col_names.items() %}
+  {% set col_leads = leads | selectattr('status', 'equalto', st) | list %}
+  <div class="kanban-col" data-status="{{ st }}"
+       ondragover="event.preventDefault(); this.classList.add('drag-over')"
+       ondragleave="this.classList.remove('drag-over')"
+       ondrop="dropLead(event, '{{ st }}', this)">
+    <div class="kanban-head">
+      <span>{{ label }}</span>
+      <span class="badge info col-cnt">{{ col_leads|length }}</span>
+    </div>
+    <div class="kanban-list">
+      {% for l in col_leads %}
+      <div class="kanban-card" draggable="true" data-id="{{ l.id }}" ondragstart="dragLead(event, {{ l.id }})">
+        <div style="display:flex;justify-content:space-between;align-items:start;gap:6px;">
+          <strong style="font-size:13.5px;">{{ l.full_name }}</strong>
+          {% if l.ai_score %}<span class="badge info">{{ l.ai_score }}/100</span>{% endif %}
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+          📱 {{ l.phone }}<br>
+          📘 {{ l.course_name or 'Kurs tanlanmagan' }} · <span class="badge">{{ l.source }}</span>
+        </div>
+        {% if l.note %}<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">{{ l.note }}</div>{% endif %}
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:9px;">
+          <form method="post" action="{{ url_for('lead_analyze', lid=l.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm">✨ AI</button>
+          </form>
+          {% if l.status != 'yozildi' %}
+          <form method="post" action="{{ url_for('lead_convert', lid=l.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm primary">O'quvchiga</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<script>
+  let draggedLeadId = null;
+  function dragLead(ev, id) {
+    draggedLeadId = id;
+    ev.dataTransfer.setData('text/plain', String(id));
+  }
+  function updateCounts() {
+    document.querySelectorAll('.kanban-col').forEach(col => {
+      col.querySelector('.col-cnt').textContent = col.querySelectorAll('.kanban-card').length;
+    });
+  }
+  async function dropLead(ev, newStatus, colEl) {
+    ev.preventDefault();
+    colEl.classList.remove('drag-over');
+    const id = draggedLeadId || ev.dataTransfer.getData('text/plain');
+    const card = document.querySelector(`.kanban-card[data-id="${id}"]`);
+    if (!card) return;
+    colEl.querySelector('.kanban-list').prepend(card);
+    updateCounts();
+    try {
+      await fetch(`/leads/${id}/status`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': '{{ csrf_token() }}'},
+        body: JSON.stringify({status: newStatus})
+      });
+    } catch (e) {}
+  }
+</script>
+{% endblock %}

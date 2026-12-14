@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Soatbay Dars Jadvali — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <div>
+    <h1 style="margin-bottom:4px;">📅 Soatbay Dars Jadvali</h1>
+    <div style="color:var(--muted);font-size:13px;">Istalgan bo'sh katak ustiga bosing va o'sha soatga dars biriktiring (xona va o'qituvchi bandligi avtomatik tekshiriladi).</div>
+  </div>
+  {% if session.user.role in ['admin', 'manager'] %}
+  <button class="btn primary" type="button" onclick="openSlotModal(1, '09:00', '10:00')">+ Dars qo'shish</button>
+  {% endif %}
+</div>
+
+<div class="card" style="padding:14px 18px;">
+  <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+    <div class="fg" style="margin:0;min-width:180px;">
+      <label>Filial</label>
+      <select name="branch_id" onchange="this.form.submit()">
+        <option value="">Barcha filiallar</option>
+        {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if sel_branch==b.id }}>{{ b.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="fg" style="margin:0;min-width:180px;">
+      <label>O'qituvchi</label>
+      <select name="teacher_id" onchange="this.form.submit()">
+        <option value="">Barcha o'qituvchilar</option>
+        {% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if sel_teacher==t.id }}>{{ t.full_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="fg" style="margin:0;min-width:160px;">
+      <label>Xona</label>
+      <select name="room_id" onchange="this.form.submit()">
+        <option value="">Barcha xonalar</option>
+        {% for r in rooms %}<option value="{{ r.id }}" {{ 'selected' if sel_room==r.id }}>{{ r.name }} ({{ r.capacity }} kishi)</option>{% endfor %}
+      </select>
+    </div>
+    {% if sel_branch or sel_teacher or sel_room %}
+    <a class="btn" href="{{ url_for('schedule_page') }}">Tozalash</a>
+    {% endif %}
+  </form>
+</div>
+
+<div class="card tt-wrap" style="padding:12px;">
+  <table class="tt-grid">
+    <thead>
+      <tr>
+        <th>Soat</th>
+        {% for d_num, d_name in days.items() %}
+        <th>{{ d_name }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for slot in slots %}
+      {% set next_h = ("%02d:00" % ((slot[:2]|int) + 1)) if slot[:2].isdigit() else "10:00" %}
+      <tr>
+        <td class="tt-time">{{ slot }}</td>
+        {% for d_num, d_name in days.items() %}
+        {% set lessons = grid.get((slot, d_num), []) %}
+        <td class="tt-cell">
+          {% for l in lessons %}
+          <div class="tt-lesson c{{ l.group_id % 4 }}">
+            <a class="tt-title" href="{{ url_for('group_view', gid=l.group_id) }}">{{ l.group_name }}</a>
+            <div class="tt-meta">
+              🕒 {{ l.start_time }}–{{ l.end_time }}<br>
+              ✨ {{ l.teacher_name or '—' }}<br>
+              🏛️ {{ l.room_name or '—' }}
+            </div>
+            <span class="cap-pill {{ 'full' if l.student_count >= l.room_capacity }}">👥 {{ l.student_count }} / {{ l.room_capacity }} o'rin</span>
+            {% if session.user.role in ['admin', 'manager'] %}
+            <form method="post" action="{{ url_for('schedule_delete', sid=l.id) }}" onsubmit="return confirm('Jadvaldan o\'chirilsinmi?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="tt-del" title="O'chirish">✕</button>
+            </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+          {% if session.user.role in ['admin', 'manager'] %}
+          <button type="button" class="tt-add-slot" onclick="openSlotModal({{ d_num }}, '{{ slot }}', '{{ next_h }}')">+ {{ slot }} ga qo'shish</button>
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if session.user.role in ['admin', 'manager'] %}
+<div class="modal-backdrop" id="slotModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 style="margin:0;">➕ Soatga dars biriktirish</h2>
+      <button type="button" class="modal-close" onclick="closeSlotModal()">✕</button>
+    </div>
+    <form method="post" action="{{ url_for('schedule_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fg">
+        <label>Guruh *</label>
+        <select name="group_id" required>
+          {% for g in groups %}<option value="{{ g.id }}">{{ g.name }} ({{ g.teacher_name or 'O\'qituvchisiz' }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-grid">
+        <div class="fg">
+          <label>Hafta kuni</label>
+          <select name="day_of_week" id="m_day">
+            {% for k, v in days.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="fg">
+          <label>Xona</label>
+          <select name="room_id">
+            <option value="">— Tanlanmagan —</option>
+            {% for r in rooms %}<option value="{{ r.id }}">{{ r.name }} ({{ r.capacity }} kishi)</option>{% endfor %}
+          </select>
+        </div>
+        <div class="fg"><label>Boshlanish soati</label><input type="time" name="start_time" id="m_start" required></div>
+        <div class="fg"><label>Tugash soati</label><input type="time" name="end_time" id="m_end" required></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="btn" onclick="closeSlotModal()">Bekor qilish</button>
+        <button class="btn primary">Jadvalga saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+  function openSlotModal(day, start, end) {
+    document.getElementById('m_day').value = day;
+    document.getElementById('m_start').value = start;
+    document.getElementById('m_end').value = end;
+    document.getElementById('slotModal').classList.add('open');
+  }
+  function closeSlotModal() {
+    document.getElementById('slotModal').classList.remove('open');
+  }
+  document.getElementById('slotModal').addEventListener('click', function(e) {
+    if (e.target === this) closeSlotModal();
+  });
+</script>
+{% endif %}
+{% endblock %}

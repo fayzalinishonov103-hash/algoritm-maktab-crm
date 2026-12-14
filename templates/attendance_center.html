@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Davomat Markazi — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <div>
+    <h1 style="margin-bottom:4px;">✅ Maktab Davomat Markazi</h1>
+    <div style="color:var(--muted);font-size:13px;">Barcha guruhlar bo'yicha kunlik davomat nazorati va darsga kelmaganlar hisoboti.</div>
+  </div>
+  <form method="get" style="display:flex;gap:8px;align-items:center;">
+    <input type="date" name="date" value="{{ target_date }}" style="padding:8px 12px;border:var(--bd);border-radius:10px;background:var(--paper);color:var(--ink);">
+    <button class="btn primary">Ko'rish</button>
+  </form>
+</div>
+
+<div class="grid-4">
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Jami belgilangan</div><span class="kpi-ico">📋</span></div><div class="val">{{ total_marked }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Keldi / Kechikdi</div><span class="kpi-ico">✅</span></div><div class="val" style="color:var(--accent);">{{ counts.get('keldi', 0) + counts.get('kechikdi', 0) }} ({{ att_pct }}%)</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Kelmadi</div><span class="kpi-ico">❌</span></div><div class="val" style="color:var(--red);">{{ counts.get('kelmadi', 0) }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Sababli</div><span class="kpi-ico">🟡</span></div><div class="val" style="color:var(--warn);">{{ counts.get('sababli', 0) }}</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="head-row" style="margin-bottom:10px;">
+      <h2 style="margin:0;">❌ Darsga kelmaganlar ({{ absentees|length }})</h2>
+      {% if absentees %}
+      <form method="post" action="{{ url_for('attendance_notify_absent') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="date" value="{{ target_date }}">
+        <button class="btn sm primary">📲 Telegramga yuborish</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if absentees %}
+    <table>
+      <thead><tr><th>O'quvchi</th><th>Guruh</th><th>Ota-ona tel</th></tr></thead>
+      <tbody>
+        {% for a in absentees %}
+        <tr>
+          <td><a href="{{ url_for('student_view', sid=a.student_id) }}">{{ a.full_name }}</a></td>
+          <td><a href="{{ url_for('attendance', gid=a.group_id, date=target_date) }}">{{ a.group_name }}</a></td>
+          <td>{{ a.parent_phone or a.phone }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="color:var(--muted);">Ushbu sanada kelmaganlar yo'q 🎉</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>🧩 Guruhlar bo'yicha davomat</h2>
+    <table>
+      <thead><tr><th>Guruh</th><th>Ustoz</th><th>Keldi / Jami</th><th>Kelmadi</th><th>Amal</th></tr></thead>
+      <tbody>
+        {% for g in group_stats %}
+        <tr>
+          <td><strong>{{ g.name }}</strong></td>
+          <td>{{ g.teacher_name or '—' }}</td>
+          <td><span class="badge ok">{{ g.present_cnt }} / {{ g.total_stu }}</span></td>
+          <td>{% if g.absent_cnt %}<span class="badge bad">{{ g.absent_cnt }}</span>{% else %}0{% endif %}</td>
+          <td><a class="btn sm" href="{{ url_for('attendance', gid=g.id, date=target_date) }}">Belgilash →</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

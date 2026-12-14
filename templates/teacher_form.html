@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ 'O\'qituvchini tahrirlash' if teacher else 'Yangi o\'qituvchi' }}{% endblock %}
+{% block content %}
+<div class="head-row"><h1>{{ 'O\'qituvchini tahrirlash' if teacher else 'Yangi o\'qituvchi' }}</h1><a class="btn" href="{{ url_for('teachers') }}">← Orqaga</a></div>
+<div class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Ism Familiya *</label><input name="full_name" required value="{{ teacher.full_name if teacher else '' }}"></div>
+      <div class="fg"><label>Telefon</label><input name="phone" value="{{ teacher.phone if teacher else '+998 ' }}"></div>
+      <div class="fg"><label>Mutaxassislik</label><input name="specialty" value="{{ teacher.specialty if teacher else '' }}" placeholder="Python / Frontend"></div>
+      <div class="fg"><label>Oylik ulush (%)</label><input type="number" name="salary_percent" value="{{ teacher.salary_percent|int if teacher else 40 }}"></div>
+      <div class="fg"><label>Soatbay stavka (har bir dars uchun, so'm)</label><input type="number" name="hourly_rate" step="5000" value="{{ teacher.hourly_rate|int if teacher else 0 }}"></div>
+    </div>
+    <div class="fg"><label>Bio</label><textarea name="bio" rows="2">{{ teacher.bio if teacher else '' }}</textarea></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+{% endblock %}

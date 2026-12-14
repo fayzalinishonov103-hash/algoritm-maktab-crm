@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Xodimlar — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<h1>Xodimlar va rollar</h1>
+<div class="card">
+  <h2>➕ Yangi xodim qo'shish</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Login *</label><input name="username" required></div>
+      <div class="fg"><label>Parol *</label><input type="password" name="password" required></div>
+      <div class="fg"><label>Ism Familiya *</label><input name="full_name" required></div>
+      <div class="fg"><label>Rol</label><select name="role">{% for r in roles %}<option value="{{ r }}">{{ role_label.get(r, r) }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Filial</label><select name="branch_id"><option value="">Barchasi</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Telefon</label><input name="phone"></div>
+    </div>
+    <button class="btn primary">Yaratish</button>
+  </form>
+</div>
+<div class="card">
+  <table>
+    <thead><tr><th>Login</th><th>Ism Familiya</th><th>Rol</th><th>Filial</th><th>Telefon</th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr><td><code>{{ u.username }}</code></td><td>{{ u.full_name }}</td><td><span class="badge info">{{ role_label.get(u.role, u.role) }}</span></td><td>{{ u.branch_name or 'Barchasi' }}</td><td>{{ u.phone }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

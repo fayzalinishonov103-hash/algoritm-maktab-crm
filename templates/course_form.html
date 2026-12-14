@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Kursni tahrirlash' if course else 'Yangi kurs' }}{% endblock %}
+{% block content %}
+<div class="head-row"><h1>{{ 'Kursni tahrirlash' if course else 'Yangi kurs' }}</h1><a class="btn" href="{{ url_for('courses') }}">← Orqaga</a></div>
+<div class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Kurs nomi *</label><input name="name" required value="{{ course.name if course else '' }}"></div>
+      <div class="fg"><label>Kod</label><input name="code" value="{{ course.code if course else '' }}" placeholder="PY-101"></div>
+      <div class="fg"><label>Davomiyligi (oy)</label><input type="number" name="duration_months" value="{{ course.duration_months if course else 6 }}"></div>
+      <div class="fg"><label>Oylik narx (so'm) *</label><input type="number" name="monthly_fee" required value="{{ course.monthly_fee|int if course else '' }}"></div>
+    </div>
+    <div class="fg"><label>Tavsif</label><textarea name="description" rows="2">{{ course.description if course else '' }}</textarea></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Excel Import — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>O'quvchilarni Excel dan import qilish</h1>
+  <a class="btn" href="{{ url_for('import_template') }}">📥 Shablon yuklab olish (.xlsx)</a>
+</div>
+<div class="card">
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fg">
+      <label>Excel fayl (.xlsx)</label>
+      <input type="file" name="file" accept=".xlsx,.xlsm" required>
+    </div>
+    <button class="btn primary">Import qilish</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+*.db
+logs/
+backups/*.sql
+uploads/*
+!uploads/.gitkeep

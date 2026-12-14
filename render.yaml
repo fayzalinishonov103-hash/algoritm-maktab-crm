@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: algoritm-maktabi-crm
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4
+    envVars:
+      - key: DB_ENGINE
+        value: sqlite
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SCHOOL_NAME
+        value: Algoritm
+      - key: SCHOOL_SUBTITLE
+        value: Zamonaviy Ta'lim Markazi

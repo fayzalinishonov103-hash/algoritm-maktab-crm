@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ teacher.full_name }}{% endblock %}
+{% block content %}
+<div class="head-row"><h1>{{ teacher.full_name }}</h1><a class="btn" href="{{ url_for('teachers') }}">← Orqaga</a></div>
+
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Guruhlar jami tushumi</div><div class="val" style="font-size:19px;">{{ total_tuition | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Hisoblangan oylik ({{ teacher.salary_percent }}%)</div><div class="val" style="font-size:19px;color:var(--primary);">{{ monthly_salary | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Jami to'langan</div><div class="val" style="font-size:19px;color:var(--accent);">{{ total_paid | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Farq (qoldiq)</div><div class="val" style="font-size:19px;">{{ (monthly_salary - total_paid) | money }} so'm</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>📚 Biriktirilgan guruhlar</h2>
+    <table>
+      <thead><tr><th>Guruh</th><th>Kurs</th><th>O'quvchilar</th><th>Oylik tushum</th></tr></thead>
+      <tbody>
+        {% for g in groups %}
+        <tr>
+          <td><a href="{{ url_for('group_view', gid=g.id) }}">{{ g.name }}</a></td>
+          <td>{{ g.course_name }}</td>
+          <td>{{ g.student_count }} nafar</td>
+          <td><strong>{{ g.group_tuition | money }} so'm</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if session.user.role in ['admin', 'accountant'] %}
+  <div class="card">
+    <h2>💵 Ish haqi to'lash</h2>
+    <form method="post" action="{{ url_for('teacher_payout', tid=teacher.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="fg"><label>Summa *</label><input type="number" name="amount" required min="1000" value="{{ monthly_salary|int if monthly_salary > 0 else '' }}"></div>
+        <div class="fg"><label>Davr (Oy)</label><input name="period_month" value="{{ today_str[:7] }}"></div>
+      </div>
+      <div class="fg"><label>Izoh</label><input name="note" placeholder="Oylik ish haqi"></div>
+      <button class="btn primary">To'lash</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>To'langan ish haqlari</h2>
+  <table>
+    <thead><tr><th>Sana</th><th>Davr</th><th>Summa</th><th>Izoh</th></tr></thead>
+    <tbody>
+      {% for p in payouts %}
+      <tr><td>{{ p.payout_date }}</td><td>{{ p.period_month }}</td><td><strong>{{ p.amount | money }} so'm</strong></td><td>{{ p.note }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

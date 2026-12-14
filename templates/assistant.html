@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}AI Yordamchi Markazi — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <div>
+    <h1 style="margin-bottom:4px;">✨ Aqlli Boshqaruv Yordamchisi</h1>
+    <div style="color:var(--muted);font-size:13px;">Tizim avtomatik ravishda maktabdagi muammolarni, bo'sh imkoniyatlarni va moliyaviy natijalarni tahlil qiladi.</div>
+  </div>
+  <a class="btn primary" href="{{ url_for('reports') }}">📊 Barcha hisobotlar</a>
+</div>
+
+<div class="grid-4">
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Faol o'quvchilar</div><span class="kpi-ico">🎓</span></div><div class="val">{{ stu }} nafar</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Faol guruhlar</div><span class="kpi-ico">🧩</span></div><div class="val">{{ grp }} ta</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Shu oy tushumi</div><span class="kpi-ico">💎</span></div><div class="val" style="color:var(--accent);">{{ inc | money }} so'm</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Shu oy xarajati</div><span class="kpi-ico">📉</span></div><div class="val" style="color:var(--red);">{{ exp | money }} so'm</div></div>
+</div>
+
+<div class="ai-box">
+  <strong>✨ Avtomatik Rahbariyat Hisoboti (Executive Summary)</strong>
+  <pre>{{ exec_report }}</pre>
+</div>
+
+<div class="card">
+  <h2>🎯 Tizim aniqlagan muhim nuqtalar va tavsiyalar</h2>
+  {% for a in alerts %}
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0;border-bottom:var(--bd);">
+    <div>
+      <span class="badge {{ a.level }}">{{ a.title }}</span>
+      <div style="font-size:13px;color:var(--muted);margin-top:6px;">{{ a.desc }}</div>
+    </div>
+    <a class="btn sm primary" href="{{ a.url }}">{{ a.btn }} →</a>
+  </div>
+  {% else %}
+  <p style="color:var(--muted);">Hozircha muammolar aniqlanmadi — hammasi a'lo!</p>
+  {% endfor %}
+</div>
+{% endblock %}

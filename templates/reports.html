@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Hisobotlar Markazi — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>📊 Avtomatik Hisobotlar Markazi</h1>
+  <a class="btn primary" href="{{ url_for('assistant_page') }}">✨ AI Tahlil Markazi</a>
+</div>
+
+<div class="grid-4">
+  <div class="card"><h2>🎓 O'quvchilar</h2><p style="color:var(--muted);font-size:13px;">Barcha o'quvchilar va balanslar</p><a class="btn primary sm" href="{{ url_for('rep_students') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>💎 To'lovlar</h2><p style="color:var(--muted);font-size:13px;">Kirim, usul va cheklar</p><a class="btn primary sm" href="{{ url_for('rep_payments') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>⏳ Qarzdorlar</h2><p style="color:var(--muted);font-size:13px;">Balansi manfiy o'quvchilar</p><a class="btn primary sm" href="{{ url_for('rep_debtors') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>✨ O'qituvchilar</h2><p style="color:var(--muted);font-size:13px;">Maosh va guruhlar hisobi</p><a class="btn primary sm" href="{{ url_for('rep_teachers') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>🧩 Guruhlar</h2><p style="color:var(--muted);font-size:13px;">To'lish darajasi va reja</p><a class="btn primary sm" href="{{ url_for('rep_groups') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>✅ Davomat</h2><p style="color:var(--muted);font-size:13px;">Oxirgi 2000 ta dars davomati</p><a class="btn primary sm" href="{{ url_for('rep_attendance') }}">Yuklab olish (.xlsx)</a></div>
+  {% if session.user.role in ['admin', 'accountant'] %}
+  <div class="card"><h2>📈 Foyda (P&L)</h2><p style="color:var(--muted);font-size:13px;">Tushum, xarajat va sof foyda</p><a class="btn primary sm" href="{{ url_for('rep_profit') }}">Yuklab olish (.xlsx)</a></div>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>📚 Kurslar kesimida samaradorlik</h2>
+    <table>
+      <thead><tr><th>Kurs</th><th>Guruhlar</th><th>O'quvchilar</th><th>Oylik reja</th></tr></thead>
+      <tbody>
+        {% for c in by_course %}
+        <tr><td><strong>{{ c.name }}</strong></td><td>{{ c.groups_cnt }} ta</td><td>{{ c.students_cnt }} nafar</td><td><strong>{{ c.expected_rev | money }} so'm</strong></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>🏛️ Filiallar va To'lov turlari</h2>
+    <table>
+      <thead><tr><th>Filial</th><th>O'quvchilar</th><th>Guruhlar</th><th>Qarzdorlik</th></tr></thead>
+      <tbody>
+        {% for b in by_branch %}
+        <tr><td><strong>{{ b.name }}</strong></td><td>{{ b.students_cnt }}</td><td>{{ b.groups_cnt }}</td><td><span class="badge bad">{{ b.debt_sum | money }} so'm</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <h2 style="margin-top:18px;">💳 To'lov usullari bo'yicha</h2>
+    <table>
+      <thead><tr><th>Usul</th><th>Soni</th><th>Jami summa</th></tr></thead>
+      <tbody>
+        {% for m in by_method %}
+        <tr><td><span class="badge info">{{ m.method }}</span></td><td>{{ m.cnt }} ta</td><td><strong>{{ m.total | money }} so'm</strong></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

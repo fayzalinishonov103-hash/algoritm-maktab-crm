@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Kunlik kassa — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_finance_tabs.html" %}
+<div class="head-row">
+  <h1>Kunlik kassa</h1>
+  <form method="post" action="{{ url_for('cash_close') }}" style="display:flex;gap:8px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="note" placeholder="Kassa izohi..." style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <button class="btn primary">🔒 Kassani yopish</button>
+  </form>
+</div>
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Bugungi kirim</div><div class="val" style="color:var(--accent);">{{ today_in | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Bugungi chiqim</div><div class="val" style="color:var(--red);">{{ today_out | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Sof qoldiq</div><div class="val">{{ net | money }} so'm</div></div>
+</div>
+<div class="card">
+  <h2>Kassa yopilishlari tarixi</h2>
+  <table>
+    <thead><tr><th>Sana</th><th>Kirim</th><th>Chiqim</th><th>Sof</th><th>Yopgan xodim</th><th>Izoh</th></tr></thead>
+    <tbody>
+      {% for c in closings %}
+      <tr>
+        <td>{{ c.closing_date }}</td>
+        <td>{{ c.total_in | money }}</td>
+        <td>{{ c.total_out | money }}</td>
+        <td><strong>{{ c.net_amount | money }} so'm</strong></td>
+        <td>{{ c.closed_by_name or '—' }}</td>
+        <td>{{ c.note }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

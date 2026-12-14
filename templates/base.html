@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ site.school_name }} — CRM{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=2026) }}">
+  <script>
+    if (localStorage.getItem('algoritm_theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+</head>
+<body class="{{ 'is-login' if not session.user else 'is-app' }}">
+{% set ep = request.endpoint or '' %}
+{% set role = session.user.role if session.user else '' %}
+<input type="checkbox" id="navtoggle" class="navtoggle">
+<div class="app {{ 'with-side' if session.user else 'no-side' }}">
+
+  {% if session.user %}
+  <aside class="side">
+    <a class="logo" href="{{ url_for('my_groups' if role == 'teacher' else 'dashboard') }}">
+      <div class="logo-mark">A</div>
+      <span>{{ site.school_name }}<small>{{ site.school_subtitle }}</small></span>
+    </a>
+    <nav class="menu">
+      {% if role == 'teacher' %}
+        <div class="msec">O'qituvchi kabineti</div>
+        <a class="{{ 'on' if ep in ['my_groups', 'group_view', 'attendance', 'grades_page'] }}" href="{{ url_for('my_groups') }}">📚 Mening guruhlarim</a>
+        <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}">📅 Dars jadvali</a>
+      {% else %}
+        <div class="msec">Asosiy</div>
+        <a class="{{ 'on' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}"><span class="nav-ico">⚡</span>Bosh sahifa</a>
+        <a class="{{ 'on' if ep.startswith('student') }}" href="{{ url_for('students') }}"><span class="nav-ico">🎓</span>O'quvchilar</a>
+        <a class="{{ 'on' if ep in ['groups', 'group_view', 'group_add', 'group_edit', 'grades_page'] }}" href="{{ url_for('groups') }}"><span class="nav-ico">🧩</span>Guruhlar</a>
+        <a class="{{ 'on' if ep in ['attendance_center', 'attendance'] }}" href="{{ url_for('attendance_center') }}"><span class="nav-ico">✅</span>Davomat Markazi</a>
+        <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}"><span class="nav-ico">🗓️</span>Soatbay jadval</a>
+
+        <div class="msec">Boshqaruv</div>
+        <a class="{{ 'on' if ep in ['payments', 'receipt', 'overdue', 'cash', 'expenses', 'profit'] }}" href="{{ url_for('payments') }}"><span class="nav-ico">💎</span>Moliya va Kassa</a>
+        <a class="{{ 'on' if ep.startswith('teacher') or ep.startswith('course') }}" href="{{ url_for('teachers') }}"><span class="nav-ico">✨</span>Ustozlar va Kurslar</a>
+        <a class="{{ 'on' if ep.startswith('lead') }}" href="{{ url_for('leads') }}"><span class="nav-ico">🎯</span>Lidlar (CRM)</a>
+        <a class="{{ 'on' if ep == 'tasks_page' }}" href="{{ url_for('tasks_page') }}"><span class="nav-ico">📌</span>Vazifalar</a>
+        <a class="{{ 'on' if ep == 'reports' }}" href="{{ url_for('reports') }}"><span class="nav-ico">📊</span>Hisobotlar</a>
+        <a class="{{ 'on' if ep == 'assistant_page' }}" href="{{ url_for('assistant_page') }}"><span class="nav-ico">🤖</span>AI Yordamchi</a>
+
+        {% if role == 'admin' %}
+        <div class="msec">Tizim</div>
+        <a class="{{ 'on' if ep in ['settings_page', 'branches_page', 'users', 'audit', 'backup'] }}" href="{{ url_for('settings_page') }}"><span class="nav-ico">🛡️</span>Sozlamalar</a>
+        {% endif %}
+      {% endif %}
+    </nav>
+  </aside>
+  {% endif %}
+
+  <div class="main">
+    {% if session.user %}
+    <header class="topbar">
+      <label for="navtoggle" class="burger">☰</label>
+      <form class="tsearch" action="{{ url_for('search') }}" method="get">
+        <input name="q" placeholder="🔍 Ism, telefon yoki guruh qidirish..." value="{{ request.args.get('q', '') }}">
+      </form>
+      <div class="tuser">
+        <button type="button" class="btn sm" onclick="openCmd()" title="Tezkor qidiruv (Ctrl+K)">🔍 <span class="kbd">Ctrl+K</span></button>
+        <button type="button" class="theme-btn" id="themeBtn" title="Yorug'/Tungi rejim">🌙</button>
+        <a href="{{ url_for('notifications_page') }}" class="notif-bell" title="Bildirishnomalar">
+          🔔{% if notif_count %}<span class="notif-badge">{{ notif_count }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('profile') }}" class="uchip">
+          <span class="av">{{ session.user.full_name | initials }}</span>
+          <span class="uname">{{ session.user.full_name }}<small>{{ role_label.get(role, role) }}</small></span>
+        </a>
+        <a class="out" href="{{ url_for('logout') }}">Chiqish</a>
+      </div>
+    </header>
+    {% endif %}
+
+    <main class="content">
+      {% set msgs = get_flashed_messages(with_categories=true) %}
+      {% if msgs %}
+      <div class="toast-stack" id="toastStack">
+        {% for cat, m in msgs %}
+        <div class="toast {{ cat }}">{{ '✅' if cat == 'success' else '⚠️' }} {{ m }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+
+    {% if session.user %}
+    <footer class="footer">
+      <div><strong>{{ site.school_name }}</strong> · {{ site.footer_text }}</div>
+      <div>{{ site.school_phone }} · {{ site.school_address }}</div>
+    </footer>
+    {% endif %}
+  </div>
+</div>
+
+{% if session.user and role != 'teacher' %}
+<nav class="quick-dock" aria-label="Tezkor menyu">
+  <a class="{{ 'on' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}" title="Bosh sahifa">⚡</a>
+  <a class="{{ 'on' if ep.startswith('student') }}" href="{{ url_for('students') }}" title="O'quvchilar">🎓</a>
+  <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}" title="Jadval">🗓️</a>
+  <a class="{{ 'on' if ep in ['payments', 'overdue', 'cash', 'profit'] }}" href="{{ url_for('payments') }}" title="Moliya">💎</a>
+  <a class="{{ 'on' if ep.startswith('lead') }}" href="{{ url_for('leads') }}" title="Lidlar">🎯</a>
+</nav>
+{% endif %}
+
+{% if session.user %}
+<button type="button" class="ai-fab" id="aiFab" title="AI Yordamchi">✨ AI Yordamchi</button>
+<div class="ai-chat-panel" id="aiPanel">
+  <div class="ai-chat-head">
+    <strong>✨ Algoritm AI Yordamchi</strong>
+    <button type="button" class="modal-close" onclick="document.getElementById('aiPanel').classList.remove('open')">✕</button>
+  </div>
+  <div class="ai-chat-body" id="aiMessages">
+    <div class="ai-msg bot">Salom! Men Algoritm Maktabi kuchaytirilgan AI yordamchisiman. Pastdagi tezkor tugmalarni bosing yoki savol yozing:</div>
+  </div>
+  <div class="ai-chips">
+    <button type="button" class="ai-chip" onclick="askAiChip('Qarzdorlar kimlar?')">⏳ Qarzdorlar</button>
+    <button type="button" class="ai-chip" onclick="askAiChip('Bugungi darslar va xona sig\'imi')">🏛️ Xonalar</button>
+    <button type="button" class="ai-chip" onclick="askAiChip('Davomat tahlili')">📉 Davomat</button>
+    <button type="button" class="ai-chip" onclick="askAiChip('Ota-onaga SMS matni')">✉️ SMS matni</button>
+  </div>
+  <form class="ai-chat-form" id="aiForm">
+    <input id="aiInput" placeholder="Savolingizni yozing..." autocomplete="off">
+    <button class="btn primary sm">Yuborish</button>
+  </form>
+</div>
+
+<div class="cmd-backdrop" id="cmdModal">
+  <div class="cmd-box">
+    <input class="cmd-input" id="cmdInput" placeholder="⚡ O'quvchi, guruh, ustoz yoki sahifa qidiring..." autocomplete="off">
+    <div class="cmd-list" id="cmdList"></div>
+  </div>
+</div>
+{% endif %}
+
+<script>
+  const btn = document.getElementById('themeBtn');
+  if (btn) {
+    btn.onclick = () => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      localStorage.setItem('algoritm_theme', dark ? 'light' : 'dark');
+    };
+  }
+  const ts = document.getElementById('toastStack');
+  if (ts) {
+    setTimeout(() => {
+      ts.querySelectorAll('.toast').forEach(t => {
+        t.style.opacity = '0';
+        t.style.transform = 'translateY(-8px)';
+      });
+      setTimeout(() => ts.remove(), 350);
+    }, 3500);
+  }
+  const aiFab = document.getElementById('aiFab');
+  const aiPanel = document.getElementById('aiPanel');
+  const aiForm = document.getElementById('aiForm');
+  const aiInput = document.getElementById('aiInput');
+  const aiMsgs = document.getElementById('aiMessages');
+  if (aiFab && aiPanel) {
+    aiFab.onclick = () => aiPanel.classList.toggle('open');
+    window.askAiChip = (txt) => { aiInput.value = txt; aiForm.dispatchEvent(new Event('submit')); };
+    aiForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const q = aiInput.value.trim();
+      if (!q) return;
+      aiInput.value = '';
+      const uDiv = document.createElement('div');
+      uDiv.className = 'ai-msg user';
+      uDiv.textContent = q;
+      aiMsgs.appendChild(uDiv);
+      aiMsgs.scrollTop = aiMsgs.scrollHeight;
+      try {
+        const res = await fetch('/api/ai-chat', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': '{{ csrf_token() }}'},
+          body: JSON.stringify({question: q})
+        });
+        const data = await res.json();
+        const bDiv = document.createElement('div');
+        bDiv.className = 'ai-msg bot';
+        bDiv.textContent = data.answer || 'Xatolik yuz berdi.';
+        aiMsgs.appendChild(bDiv);
+        aiMsgs.scrollTop = aiMsgs.scrollHeight;
+      } catch (err) {}
+    };
+  }
+
+  // Ctrl+K Command Palette
+  const cmdModal = document.getElementById('cmdModal');
+  const cmdInput = document.getElementById('cmdInput');
+  const cmdList = document.getElementById('cmdList');
+  async function loadCmd(q) {
+    if (!cmdList) return;
+    try {
+      const res = await fetch('/api/quick-search?q=' + encodeURIComponent(q || ''));
+      const data = await res.json();
+      cmdList.innerHTML = (data.items || []).map(it =>
+        `<a class="cmd-item" href="${it.url}"><span>${it.title}</span><small>${it.sub || ''}</small></a>`
+      ).join('') || '<div style="padding:14px;color:var(--muted);">Hech narsa topilmadi</div>';
+    } catch (e) {}
+  }
+  window.openCmd = () => {
+    if (!cmdModal) return;
+    cmdModal.classList.add('open');
+    cmdInput.value = '';
+    cmdInput.focus();
+    loadCmd('');
+  };
+  if (cmdModal) {
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        cmdModal.classList.contains('open') ? cmdModal.classList.remove('open') : openCmd();
+      } else if (e.key === 'Escape') {
+        cmdModal.classList.remove('open');
+      }
+    });
+    cmdModal.addEventListener('click', (e) => { if (e.target === cmdModal) cmdModal.classList.remove('open'); });
+    cmdInput.addEventListener('input', () => loadCmd(cmdInput.value));
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ 'O\'quvchini tahrirlash' if student else 'Yangi o\'quvchi' }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ 'O\'quvchini tahrirlash' if student else 'Yangi o\'quvchi qo\'shish' }}</h1>
+  <a class="btn" href="{{ url_for('students') }}">← Orqaga</a>
+</div>
+<div class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Ism Familiya *</label><input name="full_name" required value="{{ student.full_name if student else '' }}"></div>
+      <div class="fg"><label>Telefon *</label><input name="phone" required value="{{ student.phone if student else '+998 ' }}"></div>
+      <div class="fg"><label>Ota-ona ismi</label><input name="parent_name" value="{{ student.parent_name if student else '' }}"></div>
+      <div class="fg"><label>Ota-ona telefoni</label><input name="parent_phone" value="{{ student.parent_phone if student else '' }}"></div>
+      <div class="fg"><label>Tug'ilgan sana</label><input type="date" name="birth_date" value="{{ student.birth_date if student and student.birth_date else '' }}"></div>
+      <div class="fg"><label>Manzil</label><input name="address" value="{{ student.address if student else '' }}"></div>
+      <div class="fg"><label>🍽️ Oshxona oylik (so'm)</label><input type="number" name="meal_fee" min="0" step="10000" value="{{ student.meal_fee|int if student else 0 }}"></div>
+      <div class="fg"><label>🚌 Transport oylik (so'm)</label><input type="number" name="transport_fee" min="0" step="10000" value="{{ student.transport_fee|int if student else 0 }}"></div>
+      <div class="fg"><label>👨‍👩‍👧 Oilaviy chegirma (%)</label><input type="number" name="family_discount_pct" min="0" max="100" value="{{ student.family_discount_pct|int if student else 0 }}"></div>
+      <div class="fg">
+        <label>Filial</label>
+        <select name="branch_id">
+          <option value="">— Tanlang —</option>
+          {% for b in branches %}
+          <option value="{{ b.id }}" {{ 'selected' if student and student.branch_id == b.id }}>{{ b.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if not student %}
+      <div class="fg">
+        <label>Guruhga biriktirish (ixtiyoriy)</label>
+        <select name="group_id">
+          <option value="">— Keyinroq —</option>
+          {% for g in groups %}
+          <option value="{{ g.id }}">{{ g.name }} ({{ g.monthly_fee | money }} so'm)</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% else %}
+      <div class="fg">
+        <label>Holati</label>
+        <select name="status">
+          <option value="active" {{ 'selected' if student.status=='active' }}>Faol</option>
+          <option value="archived" {{ 'selected' if student.status=='archived' }}>Arxiv</option>
+        </select>
+      </div>
+      {% endif %}
+    </div>
+    <div class="fg"><label>Izoh</label><textarea name="notes" rows="2">{{ student.notes if student else '' }}</textarea></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+{% endblock %}

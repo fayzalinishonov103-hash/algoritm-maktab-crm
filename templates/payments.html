@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}To'lovlar — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_finance_tabs.html" %}
+<div class="head-row">
+  <h1>To'lovlar va Oylik Hisob-kitob</h1>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <button type="button" class="btn primary" onclick="document.getElementById('payModal').classList.add('open')">+ To'lov qabul qilish</button>
+    {% if session.user.role in ['admin', 'manager', 'accountant'] %}
+    <form method="post" action="{{ url_for('charge_month') }}" style="display:flex;gap:6px;align-items:center;" onsubmit="return confirm('Tanlangan oy uchun barcha faol o\'quvchilarga oylik to\'lov hisoblansinmi?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="month" name="period_month" value="{{ today_str[:7] }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;background:var(--paper);color:var(--ink);">
+      <button class="btn">🧮 Oylik hisoblash</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div style="margin-bottom:12px;">
+    <input id="paySearch" placeholder="🔍 To'lovlar ichidan qidirish (ism, chek, usul)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:280px;background:var(--bg);color:var(--ink);">
+  </div>
+  <table id="payTable">
+    <thead><tr><th>Chek №</th><th>Sana</th><th>O'quvchi</th><th>Guruh</th><th>Summa</th><th>Usul</th><th>Amal</th></tr></thead>
+    <tbody>
+      {% for p in payments %}
+      <tr data-text="{{ (p.student_name ~ ' ' ~ p.receipt_no ~ ' ' ~ p.method)|lower }}">
+        <td><code>{{ p.receipt_no }}</code></td>
+        <td>{{ p.payment_date }}</td>
+        <td><a href="{{ url_for('student_view', sid=p.student_id) }}">{{ p.student_name }}</a></td>
+        <td>{{ p.group_name or '—' }}</td>
+        <td>
+          <strong>{% if p.is_refund %}-{% endif %}{{ p.amount | money }} so'm</strong>
+          {% if p.is_refund %}<span class="badge bad">Qaytarilgan</span>{% endif %}
+        </td>
+        <td><span class="badge info">{{ p.method }}</span></td>
+        <td style="display:flex;gap:5px;">
+          <a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">🖨️ Chek</a>
+          {% if not p.is_refund and session.user.role in ['admin', 'manager', 'accountant'] %}
+          <form method="post" action="{{ url_for('payment_refund') }}" onsubmit="return confirm('To\'lov qaytarilsinmi?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="payment_id" value="{{ p.id }}">
+            <button class="btn sm danger">Qaytarish</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="modal-backdrop" id="payModal">
+  <div class="modal-box" style="max-width:520px;">
+    <div class="modal-head">
+      <h2 style="margin:0;">💳 Yangi to'lov qabul qilish</h2>
+      <button type="button" class="modal-close" onclick="document.getElementById('payModal').classList.remove('open')">✕</button>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="fg">
+          <label>O'quvchi *</label>
+          <select name="student_id" required>
+            {% for s in students %}<option value="{{ s.id }}">{{ s.full_name }} ({{ s.balance | money }} so'm)</option>{% endfor %}
+          </select>
+        </div>
+        <div class="fg">
+          <label>Guruh</label>
+          <select name="group_id">
+            <option value="">— Tanlang —</option>
+            {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="fg"><label>Summa (so'm) *</label><input type="number" name="amount" required min="1000" step="1000"></div>
+        <div class="fg">
+          <label>To'lov usuli</label>
+          <select name="method">{% for m in methods %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+        </div>
+        <div class="fg"><label>Sana</label><input type="date" name="payment_date" value="{{ today_str }}"></div>
+        <div class="fg"><label>Izoh</label><input name="note" placeholder="Oylik to'lov"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="btn" onclick="document.getElementById('payModal').classList.remove('open')">Bekor</button>
+        <button class="btn primary">To'lovni saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  document.getElementById('paySearch').addEventListener('input', function() {
+    const q = this.value.toLowerCase().trim();
+    document.querySelectorAll('#payTable tbody tr').forEach(tr => {
+      tr.style.display = (!q || tr.dataset.text.includes(q)) ? '' : 'none';
+    });
+  });
+  document.getElementById('payModal').addEventListener('click', function(e) {
+    if (e.target === this) this.classList.remove('open');
+  });
+</script>
+{% endblock %}

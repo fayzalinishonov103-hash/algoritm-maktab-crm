@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Guruhni tahrirlash' if group else 'Yangi guruh' }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ 'Guruhni tahrirlash' if group else 'Yangi guruh yaratish' }}</h1>
+  <a class="btn" href="{{ url_for('groups') }}">← Orqaga</a>
+</div>
+<div class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Guruh nomi *</label><input name="name" required value="{{ group.name if group else '' }}" placeholder="PY-25"></div>
+      <div class="fg">
+        <label>Kurs *</label>
+        <select name="course_id" required>
+          {% for c in courses %}<option value="{{ c.id }}" {{ 'selected' if group and group.course_id==c.id }}>{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="fg">
+        <label>O'qituvchi</label>
+        <select name="teacher_id">
+          <option value="">— Tanlang —</option>
+          {% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if group and group.teacher_id==t.id }}>{{ t.full_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="fg">
+        <label>Filial</label>
+        <select name="branch_id">
+          <option value="">— Tanlang —</option>
+          {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if group and group.branch_id==b.id }}>{{ b.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="fg">
+        <label>Xona</label>
+        <select name="room_id">
+          <option value="">— Tanlang —</option>
+          {% for r in rooms %}<option value="{{ r.id }}" {{ 'selected' if group and group.room_id==r.id }}>{{ r.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="fg"><label>Dars kunlari</label><input name="schedule_days" value="{{ group.schedule_days if group else 'Du-Chor-Ju' }}"></div>
+      <div class="fg"><label>Dars vaqti</label><input name="schedule_time" value="{{ group.schedule_time if group else '14:00 - 16:00' }}"></div>
+      <div class="fg"><label>Maksimal o'quvchi</label><input type="number" name="max_students" value="{{ group.max_students if group else 16 }}"></div>
+      {% if group %}
+      <div class="fg">
+        <label>Holati</label>
+        <select name="status">
+          <option value="active" {{ 'selected' if group.status=='active' }}>Faol</option>
+          <option value="finished" {{ 'selected' if group.status=='finished' }}>Yakunlangan</option>
+        </select>
+      </div>
+      {% endif %}
+    </div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+{% endblock %}

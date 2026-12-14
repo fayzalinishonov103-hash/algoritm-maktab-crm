@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}{{ student.full_name }} — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ student.full_name }}</h1>
+  <div style="display:flex;gap:8px;">
+    <a class="btn" href="{{ url_for('student_edit', sid=student.id) }}">✏️ Tahrirlash</a>
+    <form method="post" action="{{ url_for('student_delete', sid=student.id) }}" onsubmit="return confirm('O\'chirilsinmi?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn danger">O'chirish</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Telefon</div><div class="val" style="font-size:18px;">{{ student.phone }}</div><div class="sub">Ota-ona: {{ student.parent_phone or '—' }}</div></div>
+  <div class="kpi"><div class="lbl">Balans</div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Qo'shimcha xizmatlar</div><div class="val" style="font-size:14px;">🍽️ {{ student.meal_fee | money }} · 🚌 {{ student.transport_fee | money }}</div><div class="sub">Oilaviy chegirma: {{ student.family_discount_pct|int }}%</div></div>
+  <div class="kpi"><div class="lbl">Filial & Holat</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ student.status }}</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>👥 Guruhlari</h2>
+    <table>
+      <thead><tr><th>Guruh</th><th>Kurs</th><th>O'qituvchi</th><th>Oylik to'lov</th></tr></thead>
+      <tbody>
+        {% for e in enrollments %}
+        <tr>
+          <td><a href="{{ url_for('group_view', gid=e.group_id) }}">{{ e.group_name }}</a></td>
+          <td>{{ e.course_name }}</td>
+          <td>{{ e.teacher_name or '—' }}</td>
+          <td>{{ e.monthly_fee | money }} so'm</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>💳 To'lovlar tarixi</h2>
+    <table>
+      <thead><tr><th>Sana</th><th>Summa</th><th>Usul</th><th>Chek</th></tr></thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td>{{ p.payment_date }}</td>
+          <td><strong>{{ p.amount | money }} so'm</strong></td>
+          <td>{{ p.method }}</td>
+          <td><a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">Chek</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>📆 Bo'lib to'lash grafigi (Shartnoma to'lovlari)</h2>
+  <form method="post" action="{{ url_for('installment_add', sid=student.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="title" required placeholder="Masalan: 1-qism to'lov" style="padding:7px 10px;border:var(--bd);border-radius:8px;min-width:180px;">
+    <input type="date" name="due_date" required value="{{ today_str }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <input type="number" name="amount" required min="1000" placeholder="Summa (so'm)" style="padding:7px 10px;border:var(--bd);border-radius:8px;width:150px;">
+    <button class="btn primary">+ Grafik qo'shish</button>
+  </form>
+  <table>
+    <thead><tr><th>Nomi</th><th>Muddati</th><th>Summa</th><th>Holat</th><th>Amal</th></tr></thead>
+    <tbody>
+      {% for i in installments %}
+      <tr>
+        <td>{{ i.title }}</td>
+        <td>{{ i.due_date }}</td>
+        <td><strong>{{ i.amount | money }} so'm</strong></td>
+        <td>
+          {% if i.status == 'paid' %}<span class="badge ok">To'langan</span>
+          {% else %}<span class="badge warn">Kutilmoqda</span>{% endif %}
+        </td>
+        <td>
+          {% if i.status != 'paid' %}
+          <form method="post" action="{{ url_for('installment_pay', iid=i.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm primary">✅ To'lash</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" style="color:var(--muted);">Bo'lib to'lash grafigi kiritilmagan.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

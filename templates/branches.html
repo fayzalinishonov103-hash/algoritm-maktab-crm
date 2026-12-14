@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Filiallar va xonalar{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<h1>Filiallar va xonalar</h1>
+<div class="grid-2">
+  <div class="card">
+    <h2>🏢 Yangi filial</h2>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fg"><label>Nomi *</label><input name="name" required></div>
+      <div class="fg"><label>Manzil</label><input name="address"></div>
+      <div class="fg"><label>Telefon</label><input name="phone"></div>
+      <button class="btn primary">Qo'shish</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>🚪 Yangi xona</h2>
+    <form method="post" action="{{ url_for('room_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fg"><label>Filial</label><select name="branch_id">{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Xona nomi *</label><input name="name" required placeholder="103-xona"></div>
+      <div class="fg"><label>Sig'im</label><input type="number" name="capacity" value="16"></div>
+      <button class="btn primary">Qo'shish</button>
+    </form>
+  </div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <h2>Filiallar</h2>
+    <table><thead><tr><th>Nomi</th><th>Manzil</th><th>Telefon</th></tr></thead><tbody>{% for b in branches %}<tr><td><strong>{{ b.name }}</strong></td><td>{{ b.address }}</td><td>{{ b.phone }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <div class="card">
+    <h2>Xonalar</h2>
+    <table><thead><tr><th>Xona</th><th>Filial</th><th>Sig'im</th></tr></thead><tbody>{% for r in rooms %}<tr><td><strong>{{ r.name }}</strong></td><td>{{ r.branch_name or '—' }}</td><td>{{ r.capacity }} kishi</td></tr>{% endfor %}</tbody></table>
+  </div>
+</div>
+{% endblock %}

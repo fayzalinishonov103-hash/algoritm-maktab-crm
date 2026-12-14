@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Zaxira nusxa{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<div class="head-row">
+  <h1>Ma'lumotlar bazasi zaxira nusxasi</h1>
+  <a class="btn primary" href="{{ url_for('backup_download') }}">💾 Hozir zaxira nusxa olish (.sql)</a>
+</div>
+<div class="card">
+  <h2>Saqlangan nusxalar</h2>
+  {% if files %}
+  <ul>{% for f in files %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+  {% else %}
+  <p style="color:var(--muted);">Hali zaxira nusxalar yaratilmagan.</p>
+  {% endif %}
+</div>
+{% endblock %}

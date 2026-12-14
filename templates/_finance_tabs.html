@@ -1,0 +1,15 @@
+{% set ep = request.endpoint or '' %}
+<div class="subtabs">
+  <a class="{{ 'on' if ep in ['payments', 'receipt'] }}" href="{{ url_for('payments') }}">💎 To'lovlar</a>
+  <a class="{{ 'on' if ep == 'overdue' }}" href="{{ url_for('overdue') }}">⏳ Qarzdorlar</a>
+  <a class="{{ 'on' if ep == 'cash' }}" href="{{ url_for('cash') }}">🧾 Kunlik kassa</a>
+  {% if session.user.role in ['admin', 'manager', 'accountant'] %}
+  <a class="{{ 'on' if ep == 'expenses' }}" href="{{ url_for('expenses') }}">📉 Xarajatlar</a>
+  {% endif %}
+  {% if session.user.role in ['admin', 'accountant'] %}
+  <a class="{{ 'on' if ep == 'profit' }}" href="{{ url_for('profit') }}">📈 Foyda hisoboti</a>
+  {% endif %}
+  {% if session.user.role in ['admin', 'manager', 'accountant'] %}
+  <a class="{{ 'on' if ep == 'branch_compare' }}" href="{{ url_for('branch_compare') }}">🏛️ Filiallar tahlili</a>
+  {% endif %}
+</div>

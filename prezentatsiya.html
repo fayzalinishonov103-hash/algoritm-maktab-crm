@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Algoritm Maktabi — Rasmiy Taqdimot 2026</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --royal: #014BAA; --navy: #04122B; --cream: #F8F3F0; --ink: #0B1220; --muted: #526075; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.6; }
+    .hero {
+      background: linear-gradient(135deg, var(--navy) 0%, #071A3D 60%, var(--royal) 100%);
+      color: var(--cream);
+      padding: 64px 24px;
+    }
+    .wrap { max-width: 1160px; margin: 0 auto; }
+    .badge { display: inline-block; padding: 6px 14px; border-radius: 99px; background: rgba(255,255,255,.14); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .hero h1 { font-size: 42px; line-height: 1.15; margin: 14px 0 12px; }
+    .hero p { font-size: 17px; color: #DCE6F7; max-width: 720px; }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: center; }
+    .shot { width: 100%; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.22); border: 1px solid rgba(1,75,170,.14); background: #fff; }
+    .sec { padding: 54px 24px; }
+    .sec h2 { font-size: 28px; margin: 0 0 8px; color: var(--royal); }
+    .sec-sub { color: var(--muted); margin: 0 0 28px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; align-items: center; }
+    .card { background: #fff; border-radius: 20px; padding: 24px; border: 1px solid rgba(1,75,170,.1); box-shadow: 0 6px 24px rgba(11,18,32,.05); }
+    ul { padding-left: 18px; margin: 10px 0 0; }
+    li { margin-bottom: 8px; }
+    .btn { display: inline-block; padding: 11px 22px; border-radius: 99px; background: var(--royal); color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; border: none; cursor: pointer; }
+    @media print { .no-print { display: none; } .sec { page-break-inside: avoid; } }
+    @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; } .hero h1 { font-size: 30px; } }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="badge">Algoritm Maktabi · 2026</span>
+        <h1>Xususiy Maktab va O'quv Markazlari Uchun Smart CRM & AI Ekotizimi</h1>
+        <p>Moliyaviy hisob-kitoblar, soatbay dars jadvali, o'qituvchilar KPI maoshi, Kanban CRM, davomat markazi va aqlli AI yordamchi — bitta yagona tizimda.</p>
+        <div class="no-print" style="margin-top:22px;display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn" onclick="window.print()">🖨️ PDF / Chop etish</button>
+          <a class="btn" style="background:rgba(255,255,255,.16);" href="Algoritm_Maktabi_Taqdimot.pptx">📥 PowerPoint (.pptx) yuklash</a>
+        </div>
+      </div>
+      <div><img class="shot" src="static/screenshots/02_dashboard.png" alt="Boshqaruv paneli"></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap grid-2">
+      <div class="card">
+        <h2>🗓️ Soatbay Dars Jadvali va Xona Sig'imi</h2>
+        <ul>
+          <li><strong>08:00–19:00 vizual jadval:</strong> istalgan bo'sh soatga bosib dars biriktirish.</li>
+          <li><strong>Xona hajmi nazorati:</strong> har bir katakda bandlik (<code>👥 3 / 16 o'rin</code>) ko'rinadi.</li>
+          <li><strong>Avtomatik to'qnashuv tekshiruvi:</strong> xona yoki ustoz bir vaqtga ikki marta qo'yilmaydi.</li>
+        </ul>
+      </div>
+      <img class="shot" src="static/screenshots/03_schedule.png" alt="Soatbay jadval">
+    </div>
+  </section>
+
+  <section class="sec" style="background:#fff;">
+    <div class="wrap grid-2">
+      <img class="shot" src="static/screenshots/04_leads.png" alt="Kanban CRM">
+      <div class="card" style="background:var(--cream);">
+        <h2>🎯 Kanban CRM va Vazifalar Markazi</h2>
+        <ul>
+          <li><strong>Drag & Drop doska:</strong> lidlarni sichqoncha bilan bosqichdan-bosqichga ko'chirish.</li>
+          <li><strong>AI baholash (0–100):</strong> eng istiqbolli mijozlarni avtomatik aniqlash.</li>
+          <li><strong>Menejer vazifalari:</strong> muddatli qo'ng'iroqlar va sinov darsi nazorati.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap grid-2">
+      <div class="card">
+        <h2>💎 Moliya, Oshxona/Transport va Bo'lib To'lash</h2>
+        <ul>
+          <li><strong>1-bosishda oylik hisob:</strong> kurs narxi − chegirma + oshxona + transport avtomatik hisoblanadi.</li>
+          <li><strong>QR-kodli cheklar va Refund:</strong> shaffof kassa va to'lov qaytarish nazorati.</li>
+          <li><strong>7 ta tayyor Excel hisobot:</strong> o'quvchilar, to'lovlar, qarzdorlar, ustozlar, guruhlar, davomat va P&L foyda.</li>
+        </ul>
+      </div>
+      <img class="shot" src="static/screenshots/06_payments.png" alt="To'lovlar">
+    </div>
+  </section>
+
+  <section class="sec" style="background:#fff;">
+    <div class="wrap grid-2">
+      <img class="shot" src="static/screenshots/07_teachers.png" alt="KPI Maosh">
+      <img class="shot" src="static/screenshots/08_attendance.png" alt="Davomat Markazi">
+    </div>
+    <div class="wrap" style="margin-top:20px;">
+      <div class="card" style="background:var(--cream);">
+        <h2>✨ Ustozlar KPI Maoshi & ✅ Davomat Markazi</h2>
+        <p>Har bir ustozning dars soni, guruh davomati (% ≥ 85% bo'lsa +5% KPI bonus), soatbay stavka va ulushi avtomatik hisoblanadi. Davomat markazida esa 1 bosishda "Hammasini Keldi qilish" va Telegramga hisobot yuborish mavjud.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap grid-2">
+      <img class="shot" src="static/screenshots/09_assistant.png" alt="AI Yordamchi">
+      <img class="shot" src="static/screenshots/10_branches.png" alt="Filiallar tahlili">
+    </div>
+    <div class="wrap" style="margin-top:20px;">
+      <div class="card">
+        <h2>🤖 AI Boshqaruv Yordamchisi & 🏛️ Filiallar Taqqoslash</h2>
+        <p>Tizim o'z-o'zidan muammolarni (qarzdorlar, bo'sh guruhlar, javob kutayotgan lidlar) topadi, jonli AI chat savollarga javob beradi va filiallarning sof natijasini yonma-yon taqqoslaydi.</p>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

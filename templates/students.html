@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}O'quvchilar — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>O'quvchilar</h1>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a class="btn" href="{{ url_for('students_import') }}">📥 Excel Import</a>
+    <button type="button" class="btn primary" onclick="document.getElementById('addStuModal').classList.add('open')">+ Yangi o'quvchi</button>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
+    <input id="liveSearch" value="{{ q }}" placeholder="🔍 Tezkor qidiruv (ism, telefon, guruh)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:260px;background:var(--bg);color:var(--ink);">
+    <div class="filter-pills">
+      <button type="button" class="pill on" onclick="setFilter('all', this)">Barchasi</button>
+      <button type="button" class="pill" onclick="setFilter('debt', this)">⏰ Qarzdorlar</button>
+      <button type="button" class="pill" onclick="setFilter('services', this)">🍽️ Oshxona / Transport</button>
+    </div>
+  </div>
+
+  <table id="stuTable">
+    <thead>
+      <tr><th>Ism Familiya</th><th>Telefon</th><th>Guruhlar</th><th>Xizmatlar</th><th>Balans</th><th>Amal</th></tr>
+    </thead>
+    <tbody>
+      {% for s in students %}
+      <tr data-text="{{ (s.full_name ~ ' ' ~ s.phone ~ ' ' ~ (s.group_names or ''))|lower }}"
+          data-debt="{{ '1' if s.balance < 0 else '0' }}"
+          data-services="{{ '1' if (s.meal_fee > 0 or s.transport_fee > 0) else '0' }}">
+        <td>
+          <div class="name-cell">
+            <span class="row-av av-c{{ s.id % 4 }}">{{ s.full_name | initials }}</span>
+            <div><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.full_name }}</a><br><small style="color:var(--muted);">{{ s.branch_name or '—' }}</small></div>
+          </div>
+        </td>
+        <td>{{ s.phone }}</td>
+        <td>{{ s.group_names or '—' }}</td>
+        <td>
+          {% if s.meal_fee > 0 %}<span class="badge info">🍽️ {{ s.meal_fee | money }}</span>{% endif %}
+          {% if s.transport_fee > 0 %}<span class="badge warn">🚌 {{ s.transport_fee | money }}</span>{% endif %}
+          {% if s.meal_fee == 0 and s.transport_fee == 0 %}—{% endif %}
+        </td>
+        <td>
+          {% if s.balance < 0 %}<span class="badge bad">{{ s.balance | money }} so'm</span>
+          {% elif s.balance > 0 %}<span class="badge ok">+{{ s.balance | money }} so'm</span>
+          {% else %}<span class="badge">0 so'm</span>{% endif %}
+        </td>
+        <td><a class="btn sm" href="{{ url_for('student_edit', sid=s.id) }}">Tahrir</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="modal-backdrop" id="addStuModal">
+  <div class="modal-box" style="max-width:560px;">
+    <div class="modal-head">
+      <h2 style="margin:0;">🎓 Tezkor o'quvchi qo'shish</h2>
+      <button type="button" class="modal-close" onclick="document.getElementById('addStuModal').classList.remove('open')">✕</button>
+    </div>
+    <form method="post" action="{{ url_for('student_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="fg"><label>Ism Familiya *</label><input name="full_name" required></div>
+        <div class="fg"><label>Telefon *</label><input name="phone" required value="+998 "></div>
+        <div class="fg"><label>Ota-ona telefoni</label><input name="parent_phone" value="+998 "></div>
+        <div class="fg">
+          <label>Guruh</label>
+          <select name="group_id">
+            <option value="">— Keyinroq —</option>
+            {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="fg"><label>🍽️ Oshxona (so'm)</label><input type="number" name="meal_fee" value="0" step="10000"></div>
+        <div class="fg"><label>🚌 Transport (so'm)</label><input type="number" name="transport_fee" value="0" step="10000"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="btn" onclick="document.getElementById('addStuModal').classList.remove('open')">Bekor</button>
+        <button class="btn primary">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  let activeFilter = 'all';
+  const searchEl = document.getElementById('liveSearch');
+  function applyStuFilter() {
+    const q = (searchEl.value || '').toLowerCase().trim();
+    document.querySelectorAll('#stuTable tbody tr').forEach(tr => {
+      const matchText = !q || tr.dataset.text.includes(q);
+      const matchPill = activeFilter === 'all' ||
+        (activeFilter === 'debt' && tr.dataset.debt === '1') ||
+        (activeFilter === 'services' && tr.dataset.services === '1');
+      tr.style.display = (matchText && matchPill) ? '' : 'none';
+    });
+  }
+  function setFilter(f, btn) {
+    activeFilter = f;
+    document.querySelectorAll('.pill').forEach(p => p.classList.remove('on'));
+    btn.classList.add('on');
+    applyStuFilter();
+  }
+  searchEl.addEventListener('input', applyStuFilter);
+  document.getElementById('addStuModal').addEventListener('click', function(e) {
+    if (e.target === this) this.classList.remove('open');
+  });
+</script>
+{% endblock %}

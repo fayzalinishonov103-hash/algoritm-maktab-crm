@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Kursga yozilish — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="login-card" style="max-width:480px;">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+      <div class="logo-mark">A</div>
+      <div>
+        <div style="font-size:20px;font-weight:800;">{{ site.school_name }}</div>
+        <div style="font-size:12px;color:var(--muted);">Onlayn kursga ro'yxatdan o'tish</div>
+      </div>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fg"><label>Ism Familiyangiz *</label><input name="full_name" required></div>
+      <div class="fg"><label>Telefon raqamingiz *</label><input name="phone" required value="+998 "></div>
+      <div class="fg"><label>Kurs</label><select name="course_id">{% for c in courses %}<option value="{{ c.id }}">{{ c.name }} ({{ c.monthly_fee | money }} so'm)</option>{% endfor %}</select></div>
+      <div class="fg"><label>Filial</label><select name="branch_id">{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Savol yoki izoh</label><textarea name="note" rows="2"></textarea></div>
+      <button class="btn primary" style="width:100%;justify-content:center;padding:10px;">Ariza yuborish</button>
+    </form>
+    <div style="margin-top:14px;text-align:center;font-size:12.5px;"><a href="{{ url_for('login') }}">← Xodimlar uchun kirish</a></div>
+  </div>
+</div>
+{% endblock %}

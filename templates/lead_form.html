@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Yangi lid{% endblock %}
+{% block content %}
+<div class="head-row"><h1>Yangi lid qo'shish</h1><a class="btn" href="{{ url_for('leads') }}">← Orqaga</a></div>
+<div class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="fg"><label>Ism Familiya *</label><input name="full_name" required></div>
+      <div class="fg"><label>Telefon *</label><input name="phone" required value="+998 "></div>
+      <div class="fg"><label>Kurs</label><select name="course_id"><option value="">—</option>{% for c in courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Filial</label><select name="branch_id"><option value="">—</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Manba</label><select name="source">{% for s in sources %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></div>
+      <div class="fg"><label>Holat</label><select name="status">{% for s in statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="fg"><label>Izoh</label><textarea name="note" rows="2"></textarea></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+{% endblock %}

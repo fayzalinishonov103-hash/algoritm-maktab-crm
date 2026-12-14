@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}CRM Vazifalar — {{ site.school_name }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <div>
+    <h1 style="margin-bottom:4px;">📌 Menejerlar Vazifalar Markazi</h1>
+    <div style="color:var(--muted);font-size:13px;">Lidlar, sinov darslari va qarzdorlar bo'yicha kunlik qo'ng'iroqlar va nazorat.</div>
+  </div>
+  <button type="button" class="btn primary" onclick="document.getElementById('taskModal').classList.add('open')">+ Yangi vazifa</button>
+</div>
+
+<div class="subtabs">
+  <a class="{{ 'on' if flt == 'pending' }}" href="{{ url_for('tasks_page', filter='pending') }}">⏳ Bajarilmagan</a>
+  <a class="{{ 'on' if flt == 'overdue' }}" href="{{ url_for('tasks_page', filter='overdue') }}">🔴 Muddati o'tgan</a>
+  <a class="{{ 'on' if flt == 'done' }}" href="{{ url_for('tasks_page', filter='done') }}">✅ Bajarilgan</a>
+  <a class="{{ 'on' if flt == 'all' }}" href="{{ url_for('tasks_page', filter='all') }}">📋 Barchasi</a>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr><th>Holat</th><th>Vazifa</th><th>Muddat</th><th>Muhimlik</th><th>Bog'langan</th><th>Mas'ul</th><th>Amal</th></tr></thead>
+    <tbody>
+      {% for t in tasks %}
+      {% set is_late = (t.status == 'pending' and t.due_date|string < today_str) %}
+      <tr>
+        <td>
+          <form method="post" action="{{ url_for('task_toggle', tid=t.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm {{ 'primary' if t.status=='done' }}">{{ '✅' if t.status=='done' else '⬜' }}</button>
+          </form>
+        </td>
+        <td style="{{ 'text-decoration:line-through;color:var(--muted);' if t.status=='done' }}"><strong>{{ t.title }}</strong></td>
+        <td>
+          <span class="badge {{ 'bad' if is_late else 'info' }}">{{ t.due_date }} {{ t.due_time }}</span>
+        </td>
+        <td>
+          {% if t.priority == 'high' %}<span class="badge bad">Yuqori</span>
+          {% elif t.priority == 'low' %}<span class="badge">Past</span>
+          {% else %}<span class="badge warn">O'rta</span>{% endif %}
+        </td>
+        <td>
+          {% if t.lead_name %}🎯 {{ t.lead_name }} ({{ t.lead_phone }}){% endif %}
+          {% if t.student_name %}🎓 <a href="{{ url_for('student_view', sid=t.student_id) }}">{{ t.student_name }}</a>{% endif %}
+          {% if not t.lead_name and not t.student_name %}—{% endif %}
+        </td>
+        <td>{{ t.assignee_name or '—' }}</td>
+        <td>
+          <form method="post" action="{{ url_for('task_delete', tid=t.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm danger">✕</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">Vazifalar yo'q 🎉</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="modal-backdrop" id="taskModal">
+  <div class="modal-box" style="max-width:520px;">
+    <div class="modal-head">
+      <h2 style="margin:0;">📌 Yangi vazifa qo'shish</h2>
+      <button type="button" class="modal-close" onclick="document.getElementById('taskModal').classList.remove('open')">✕</button>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fg"><label>Vazifa matni *</label><input name="title" required placeholder="Malika ga sinov darsi bo'yicha qo'ng'iroq"></div>
+      <div class="form-grid">
+        <div class="fg"><label>Sana</label><input type="date" name="due_date" value="{{ today_str }}"></div>
+        <div class="fg"><label>Vaqt</label><input type="time" name="due_time" value="14:00"></div>
+        <div class="fg">
+          <label>Muhimlik</label>
+          <select name="priority"><option value="normal">O'rta</option><option value="high">Yuqori (Shoshilinch)</option><option value="low">Past</option></select>
+        </div>
+        <div class="fg">
+          <label>Mas'ul xodim</label>
+          <select name="assigned_to">{% for u in staff %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select>
+        </div>
+        <div class="fg">
+          <label>Lidga bog'lash (ixtiyoriy)</label>
+          <select name="lead_id"><option value="">—</option>{% for l in leads %}<option value="{{ l.id }}">{{ l.full_name }}</option>{% endfor %}</select>
+        </div>
+        <div class="fg">
+          <label>O'quvchiga bog'lash (ixtiyoriy)</label>
+          <select name="student_id"><option value="">—</option>{% for s in students %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="btn" onclick="document.getElementById('taskModal').classList.remove('open')">Bekor</button>
+        <button class="btn primary">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

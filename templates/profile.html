@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Profil{% endblock %}
+{% block content %}
+<h1>Mening profilim</h1>
+<div class="card" style="max-width:520px;">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fg"><label>Login</label><input value="{{ user.username }}" disabled></div>
+    <div class="fg"><label>Ism Familiya</label><input name="full_name" value="{{ user.full_name }}" required></div>
+    <div class="fg"><label>Telefon</label><input name="phone" value="{{ user.phone }}"></div>
+    <div class="fg"><label>Yangi parol (o'zgartirish uchun)</label><input type="password" name="new_password" placeholder="Kamida 6 ta belgi"></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+</div>
+{% endblock %}

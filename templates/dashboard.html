@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Bosh sahifa — {{ site.school_name }}{% endblock %}
+{% block content %}
+
+<div class="bento-hero">
+  <div class="bento-hero-top">
+    <div>
+      <div style="font-size:13px;font-weight:700;opacity:.9;">💎 Shu oydagi tushum va reja bajarilishi</div>
+      <div class="bento-hero-val">{{ month_income | money }} so'm <span style="font-size:18px;font-weight:700;opacity:.9;">({{ collection_pct }}%)</span></div>
+      <div style="font-size:13px;opacity:.9;">Oylik reja: {{ expected_monthly | money }} so'm · Bugun: {{ today_income | money }} so'm · Xarajat: {{ month_expenses | money }} so'm</div>
+    </div>
+    <a class="bento-arrow" href="{{ url_for('profit') }}" title="To'liq moliya">↗</a>
+  </div>
+  <div class="hero-actions">
+    <a class="hero-act-btn" href="{{ url_for('student_add') }}">✨ + Yangi o'quvchi</a>
+    <a class="hero-act-btn" href="{{ url_for('payments') }}">💎 + To'lov qabul qilish</a>
+    <a class="hero-act-btn" href="{{ url_for('attendance_center') }}">✅ Davomat</a>
+    <a class="hero-act-btn" href="{{ url_for('schedule_page') }}">🗓️ Soatbay jadval</a>
+    <a class="hero-act-btn" href="{{ url_for('leads') }}">🎯 Lidlar</a>
+  </div>
+</div>
+
+<div class="bento-kpis">
+  <a class="bkpi" href="{{ url_for('students') }}">
+    <div class="bkpi-head"><span>🎓 Faol o'quvchilar</span><span>›</span></div>
+    <div class="bkpi-body">
+      <div><div class="bkpi-num">{{ students_count }}</div><div class="bkpi-sub">{{ groups_count }} guruh · {{ teachers_count }} ustoz</div></div>
+      <svg width="56" height="28" viewBox="0 0 56 28"><rect x="4" y="18" width="6" height="10" rx="2" fill="#cbd5e1"/><rect x="14" y="14" width="6" height="14" rx="2" fill="#94a3b8"/><rect x="24" y="10" width="6" height="18" rx="2" fill="#6366f1"/><rect x="34" y="6" width="6" height="22" rx="2" fill="#5b4bff"/><rect x="44" y="2" width="6" height="26" rx="2" fill="#10b981"/></svg>
+    </div>
+  </a>
+
+  <a class="bkpi" href="{{ url_for('overdue') }}">
+    <div class="bkpi-head"><span>⏳ Qarzdorlar</span><span>›</span></div>
+    <div class="bkpi-body">
+      <div><div class="bkpi-num" style="color:var(--red);">{{ debtors_count }}</div><div class="bkpi-sub">Qarz: {{ total_debt | money }} so'm</div></div>
+      <svg width="64" height="28" viewBox="0 0 64 28"><path d="M2 20 Q14 6, 26 16 T48 10 T62 18" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </div>
+  </a>
+
+  <a class="bkpi" href="{{ url_for('leads') }}">
+    <div class="bkpi-head"><span>🎯 Yangi lidlar</span><span>›</span></div>
+    <div class="bkpi-body">
+      <div><div class="bkpi-num" style="color:var(--primary);">{{ new_leads }}</div><div class="bkpi-sub">Kanban doskada</div></div>
+      <svg width="56" height="28" viewBox="0 0 56 28"><circle cx="8" cy="20" r="3" fill="#5b4bff"/><circle cx="20" cy="14" r="3" fill="#5b4bff"/><circle cx="32" cy="17" r="3" fill="#10b981"/><circle cx="44" cy="7" r="4" fill="#10b981"/></svg>
+    </div>
+  </a>
+
+  <a class="bkpi" href="{{ url_for('assistant_page') }}">
+    <div class="bkpi-head"><span>✨ AI Yordamchi</span><span>›</span></div>
+    <div class="bkpi-body">
+      <div><div class="bkpi-num" style="font-size:20px;">Tayyor</div><div class="bkpi-sub">Avto-tahlil & hisobot</div></div>
+      <span style="width:34px;height:34px;border-radius:50%;background:#111318;color:#fff;display:grid;place-items:center;font-weight:800;">↗</span>
+    </div>
+  </a>
+</div>
+
+{% if ai_summary %}
+<div class="ai-box">
+  <strong>✨ AI Yordamchi Xulosasi</strong>
+  <pre>{{ ai_summary }}</pre>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>📊 Oylar kesimida Tushum va Xarajatlar</h2>
+    <div class="chart-grid">
+      {% for c in monthly_chart %}
+      <div class="chart-col" title="{{ c.ym }}: Tushum {{ c.income | money }} so'm | Xarajat {{ c.expense | money }} so'm">
+        <div class="chart-pair">
+          <div class="bar-in" style="height:{{ [c.pct_in, 4]|max }}%;"></div>
+          <div class="bar-exp" style="height:{{ [c.pct_exp, 4]|max }}%;"></div>
+        </div>
+        <div class="chart-lbl">{{ c.ym }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="chart-legend">
+      <span><span class="dot" style="background:#10b981;"></span>Tushum</span>
+      <span><span class="dot" style="background:#ef4444;"></span>Xarajat</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>💎 To'lov usullari ulushi</h2>
+    {% if method_donut %}
+    <div class="donut-wrap">
+      <svg width="116" height="116" viewBox="0 0 110 110" style="transform:rotate(-90deg);flex-shrink:0;">
+        <circle cx="55" cy="55" r="42" fill="none" stroke="var(--surface)" stroke-width="14"/>
+        {% for d in method_donut %}
+        <circle cx="55" cy="55" r="42" fill="none" stroke="{{ d.color }}" stroke-width="14"
+                stroke-dasharray="{{ d.dash }} 263.89" stroke-dashoffset="{{ d.offset }}" stroke-linecap="butt"/>
+        {% endfor %}
+      </svg>
+      <div class="donut-legend">
+        {% for d in method_donut %}
+        <div class="donut-row">
+          <span><span class="dot" style="background:{{ d.color }};"></span><strong>{{ d.method }}</strong></span>
+          <span>{{ d.total | money }} so'm <small style="color:var(--muted);">({{ d.pct }}%)</small></span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <p style="color:var(--muted);">Hali to'lovlar mavjud emas.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="head-row" style="margin-bottom:8px;">
+      <h2 style="margin:0;">🗓️ Bugungi darslar</h2>
+      <a class="btn sm" href="{{ url_for('schedule_page') }}">To'liq jadval →</a>
+    </div>
+    {% if today_lessons %}
+    <table>
+      <thead><tr><th>Vaqt</th><th>Guruh</th><th>O'qituvchi</th><th>Xona</th></tr></thead>
+      <tbody>
+        {% for l in today_lessons %}
+        <tr>
+          <td><strong>{{ l.start_time }} - {{ l.end_time }}</strong></td>
+          <td><a href="{{ url_for('group_view', gid=l.group_id) }}">{{ l.group_name }}</a></td>
+          <td>{{ l.teacher_name or '—' }}</td>
+          <td>{{ l.room_name or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="color:var(--muted);">Bugun rejalashtirilgan darslar yo'q.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="head-row" style="margin-bottom:8px;">
+      <h2 style="margin:0;">⏳ Qarzdor o'quvchilar</h2>
+      <a class="btn sm" href="{{ url_for('overdue') }}">Barchasi →</a>
+    </div>
+    {% if debtors %}
+    <table>
+      <thead><tr><th>O'quvchi</th><th>Telefon</th><th>Balans</th></tr></thead>
+      <tbody>
+        {% for d in debtors %}
+        <tr>
+          <td><a href="{{ url_for('student_view', sid=d.id) }}">{{ d.full_name }}</a></td>
+          <td>{{ d.phone }}</td>
+          <td><span class="badge bad">{{ d.balance | money }} so'm</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="color:var(--muted);">Qarzdorlar yo'q.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Bildirishnomalar{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>Bildirishnomalar</h1>
+  <form method="post" action="{{ url_for('notifications_read_all') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn">Barchasini o'qilgan deb belgilash</button>
+  </form>
+</div>
+<div class="card">
+  {% for n in notifications %}
+  <div style="padding:10px 0;border-bottom:var(--bd);">
+    <strong>{{ n.title }}</strong> <small style="color:var(--muted);">({{ n.created_at }})</small>
+    <div>{{ n.message }}</div>
+  </div>
+  {% else %}
+  <p style="color:var(--muted);">Bildirishnomalar yo'q.</p>
+  {% endfor %}
+</div>
+{% endblock %}

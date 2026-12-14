@@ -1,0 +1,5 @@
+{% set ep = request.endpoint or '' %}
+<div class="subtabs">
+  <a class="{{ 'on' if ep.startswith('teacher') }}" href="{{ url_for('teachers') }}">✨ O'qituvchilar</a>
+  <a class="{{ 'on' if ep.startswith('course') }}" href="{{ url_for('courses') }}">📚 Kurslar</a>
+</div>
