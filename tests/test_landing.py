@@ -26,3 +26,9 @@ def test_public_page_and_request(A, client):
 def test_product_name_is_eduforce(client):
     page = client.get("/tanishuv").get_data(as_text=True)
     assert "EduForce" in page and "Algoritm CRM" not in page
+
+
+def test_brand_mark_on_product_page(client):
+    page = client.get("/tanishuv").get_data(as_text=True)
+    assert "brand/belgi.svg" in page and "brand/favicon.svg" in page
+    assert client.get("/static/brand/belgi.svg").status_code == 200

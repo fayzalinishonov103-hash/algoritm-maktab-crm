@@ -2,6 +2,7 @@
 {% block title %}Panelga kirish{% endblock %}
 {% block content %}
 <div class="card" style="max-width:380px;margin:60px auto;">
+  <img src="{{ url_for('static', filename='brand/belgi.svg') }}" alt="" width="44" height="44">
   <h1>{{ product }}: panelga kirish</h1>
   {% if disabled %}
   <p class="bad-text">Panel o'chirilgan: serverda <code>PLATFORM_ADMIN_PASSWORD</code> o'rnatilmagan.</p>
