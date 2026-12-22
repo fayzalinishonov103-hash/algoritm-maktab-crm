@@ -21,6 +21,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import config
 import finance
+import ledger
 import db as db_module
 from db import backup_db, execute, health_check, init_db, is_sqlite, query, transaction
 from schema import seed_initial_data, migrate_schema
@@ -52,6 +53,7 @@ def ensure_ready():
         init_db()
         migrate_schema()
         seed_initial_data()
+        ledger.backfill_once()
         _DB_READY = True
         if os.getenv("RENDER") and is_sqlite() and not config.SQLITE_PATH.startswith("/var/data"):
             print(
@@ -633,11 +635,7 @@ def student_add():
                 (group_id,),
                 one=True,
             )
-            fee = grp["monthly_fee"] if grp else 0
-            execute(
-                "INSERT IGNORE INTO enrollments (student_id, group_id, enrolled_at, monthly_fee) VALUES (%s, %s, CURDATE(), %s)",
-                (sid, group_id, fee),
-            )
+            enroll_student(sid, int(group_id), monthly_fee=float(grp["monthly_fee"] or 0) if grp else 0)
         log_audit("create", "student", sid, full_name)
         flash("O'quvchi muvaffaqiyatli qo'shildi.", "success")
         return redirect(url_for("student_view", sid=sid))
@@ -682,8 +680,18 @@ def student_view(sid):
     gb_sql, gb_params = branch_filter_sql()
     all_groups = query("SELECT id, name FROM study_groups WHERE status = 'active'" + gb_sql, gb_params)
     installments = query("SELECT * FROM installments WHERE student_id = %s ORDER BY due_date ASC", (sid,))
+    statement = ledger.statement(sid)
+    enr_events = query(
+        "SELECT ev.*, g.name AS group_name, u.full_name AS user_name FROM enrollment_events ev "
+        "JOIN study_groups g ON g.id = ev.group_id LEFT JOIN users u ON u.id = ev.created_by "
+        "WHERE ev.student_id = %s ORDER BY ev.event_date DESC, ev.id DESC",
+        (sid,),
+    )
     return render_template(
         "student_view.html",
+        statement=statement,
+        ledger_total=statement[-1]["running"] if statement else 0.0,
+        enr_events=enr_events,
         student=student,
         enrollments=enrollments,
         payments=payments,
@@ -737,7 +745,8 @@ def installment_pay(iid):
             "VALUES (%s, %s, 'naqd', CURDATE(), %s, %s, %s)",
             (inst["student_id"], rem, receipt_no, f"Grafik to'lovi: {inst['title']}", session["user"]["id"]),
         )
-        cur.execute("UPDATE students SET balance = balance + %s WHERE id = %s", (rem, inst["student_id"]))
+        ledger.post(cur, inst["student_id"], rem, "payment", note=f"Grafik: {inst['title']} ({receipt_no})",
+                    ref_table="payments", ref_id=cur.lastrowid, user_id=session["user"]["id"])
         return True
 
     if transaction(_pay):
@@ -791,7 +800,9 @@ def student_delete(sid):
     if has_money or float(student["balance"] or 0) != 0:
         # Pul yozuvlari hech qachon o'chmaydi: aks holda o'tgan oylar tushumi va hisobotlar o'zgaradi
         execute("UPDATE students SET status = 'archived' WHERE id = %s", (sid,))
-        execute("UPDATE enrollments SET status = 'dropped' WHERE student_id = %s AND status = 'active'", (sid,))
+        for enr in query("SELECT * FROM enrollments WHERE student_id = %s AND status IN ('active', 'paused')", (sid,)):
+            execute("UPDATE enrollments SET status = 'dropped', left_at = %s WHERE id = %s", (date.today().isoformat(), enr["id"]))
+            _enrollment_event(enr, "leave", date.today(), note="O'quvchi arxivlandi", user_id=session["user"]["id"])
         log_audit("archive", "student", sid, "O'chirish o'rniga arxivlandi (to'lov tarixi bor)")
         flash("O'quvchining to'lov tarixi bor, shuning uchun u o'chirilmadi, arxivga o'tkazildi.", "success")
         return redirect(url_for("students"))
@@ -916,6 +927,40 @@ def group_add():
     return render_template("group_form.html", group=None, courses=courses, teachers=teachers, branches=branches, rooms=rooms)
 
 
+def enroll_student(sid, gid, start_date=None, monthly_fee=None, discount=0, note=""):
+    """O'quvchini guruhga qo'shadi (yoki chiqib ketgan bo'lsa, qaytaradi) va harakatni yozadi."""
+    start = finance.parse_date(str(start_date or "")[:10], date.today()).isoformat()
+    if monthly_fee is None:
+        grp = query(
+            "SELECT c.monthly_fee FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.id = %s", (gid,), one=True
+        )
+        monthly_fee = float(grp["monthly_fee"] or 0) if grp else 0
+    uid = (session.get("user") or {}).get("id")
+    existing = query("SELECT * FROM enrollments WHERE student_id = %s AND group_id = %s", (sid, gid), one=True)
+    if existing:
+        if existing["status"] in ("active", "paused"):
+            return existing["id"], False
+        execute("UPDATE enrollments SET status = 'active', left_at = NULL WHERE id = %s", (existing["id"],))
+        _enrollment_event(existing, "rejoin", start, note=note, user_id=uid)
+        return existing["id"], True
+    eid = execute(
+        "INSERT INTO enrollments (student_id, group_id, enrolled_at, monthly_fee, discount_percent) VALUES (%s, %s, %s, %s, %s)",
+        (sid, gid, start, monthly_fee, discount or 0),
+    )
+    _enrollment_event({"id": eid, "student_id": sid, "group_id": gid}, "join", start,
+                      new_value=f"{float(monthly_fee):.0f}|{float(discount or 0):g}", note=note, user_id=uid)
+    return eid, True
+
+
+def _enrollment_event(enr, event, event_date, old_value="", new_value="", note="", user_id=None):
+    execute(
+        "INSERT INTO enrollment_events (enrollment_id, student_id, group_id, event, event_date, old_value, new_value, note, created_by) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (enr["id"], enr["student_id"], enr["group_id"], event, str(event_date)[:10], old_value, new_value,
+         (note or "")[:255], user_id),
+    )
+
+
 def _check_group_access(group):
     user = session.get("user") or {}
     if user.get("role") == "teacher" and group.get("teacher_id") != user.get("teacher_id"):
@@ -1015,11 +1060,8 @@ def group_enroll(gid):
         one=True,
     )
     if sid and grp:
-        execute(
-            "INSERT IGNORE INTO enrollments (student_id, group_id, enrolled_at, monthly_fee) VALUES (%s, %s, CURDATE(), %s)",
-            (sid, gid, grp["monthly_fee"]),
-        )
-        flash("O'quvchi guruhga biriktirildi.", "success")
+        _, created = enroll_student(int(sid), gid, request.form.get("start_date"), float(grp["monthly_fee"] or 0))
+        flash("O'quvchi guruhga biriktirildi." if created else "O'quvchi bu guruhda allaqachon bor.", "success" if created else "error")
     return redirect(request.referrer or url_for("group_view", gid=gid))
 
 
@@ -1284,7 +1326,8 @@ def payments():
                 (sid, gid, amount, method, pdate, receipt_no, note, session["user"]["id"], token),
             )
             pid = cur.lastrowid
-            cur.execute("UPDATE students SET balance = balance + %s WHERE id = %s", (amount, sid))
+            ledger.post(cur, sid, amount, "payment", entry_date=pdate, note=f"{method} ({receipt_no})",
+                        ref_table="payments", ref_id=pid, group_id=gid, user_id=session["user"]["id"])
             return pid
 
         try:
@@ -1325,11 +1368,12 @@ def _charge_once(cur, sid, gid, ctype, period_month, amount, uid):
     """Bitta o'quvchiga bitta oy uchun bitta hisob. Ikki marta bosish yoki parallel so'rov
     ikkinchi marta pul yechmaydi.
 
-    Avval o'quvchi qatori UPDATE bilan qulflanadi (MySQL: qator qulfi, SQLite: yozish qulfi),
+    Avval hisob daftariga yozuv qo'shilib, o'quvchi qatori UPDATE bilan qulflanadi (MySQL: qator qulfi, SQLite: yozish qulfi),
     shundan keyingina mavjud hisob tekshiriladi. group_id NULL bo'lgan oshxona/transport
     hisoblarida UNIQUE kalit himoya qilmaydi (NULL'lar to'qnashmaydi), shuning uchun tekshiruv
     aynan shu qulf ostida bajariladi."""
-    cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (amount, sid))
+    entry_id = ledger.post(cur, sid, -float(amount), "charge", entry_date=f"{period_month}-01",
+                           note=f"{ctype} {period_month}", group_id=gid, user_id=uid)  # qulf ham shu yerda olinadi
     lock = "" if is_sqlite() else " FOR UPDATE"
     if gid is None:
         cur.execute(
@@ -1348,6 +1392,7 @@ def _charge_once(cur, sid, gid, ctype, period_month, amount, uid):
         "VALUES (%s, %s, %s, %s, %s, %s)",
         (sid, gid, ctype, period_month, amount, uid),
     )
+    ledger.set_ref(cur, entry_id, "monthly_charges", cur.lastrowid)
 
 
 class _AlreadyCharged(Exception):
@@ -1373,20 +1418,30 @@ def charge_month():
         return redirect(request.referrer or url_for("payments"))
     uid = session["user"]["id"]
     sbf_sql, sbf_params = branch_filter_sql("s")
+    first, last = finance.month_bounds(period_month)
+    # Shu oyda guruhda bo'lgan har bir o'quvchi: oy o'rtasida kelgan, ketgan yoki muzlatilganlar ham
     enrollments = query(
-        "SELECT e.student_id, e.group_id, e.monthly_fee, e.discount_percent, e.enrolled_at, "
+        "SELECT e.id, e.student_id, e.group_id, e.monthly_fee, e.discount_percent, e.enrolled_at, e.left_at, "
         "g.start_date AS group_start, s.family_discount_pct "
         "FROM enrollments e JOIN students s ON s.id = e.student_id JOIN study_groups g ON g.id = e.group_id "
-        "WHERE e.status = 'active' AND s.status = 'active'" + sbf_sql,
-        sbf_params,
+        "WHERE e.enrolled_at <= %s AND (e.left_at IS NULL OR e.left_at > %s) "
+        "AND (e.status IN ('active', 'paused') OR e.left_at IS NOT NULL)" + sbf_sql,
+        [last.isoformat(), first.isoformat()] + sbf_params,
     )
+    events_by_enr = {}
+    if enrollments:
+        ids = [e["id"] for e in enrollments]
+        for ev in query(
+            "SELECT * FROM enrollment_events WHERE enrollment_id IN (" + ", ".join(["%s"] * len(ids)) + ")", ids
+        ):
+            events_by_enr.setdefault(ev["enrollment_id"], []).append(ev)
     charged_count = 0
     total_charged = 0.0
     for e in enrollments:
-        disc = finance.effective_discount(e["discount_percent"], e["family_discount_pct"])
-        # Oy o'rtasida qo'shilgan (yoki guruhi oy o'rtasida boshlangan) o'quvchi qolgan kunlar uchun to'laydi
-        starts = [str(d)[:10] for d in (e["enrolled_at"], e["group_start"]) if d]
-        fee = finance.prorate(e["monthly_fee"], disc, period_month, max(starts) if starts else None)
+        # Qolgan, muzlatilmagan kunlar ulushi; narx o'zgarishi oy boshidan kuchga kiradi
+        fee = finance.tuition_for_month(
+            e, events_by_enr.get(e["id"], []), period_month, e["family_discount_pct"], e["group_start"]
+        )
         if fee <= 0:
             continue
         if _try_charge(e["student_id"], e["group_id"], "tuition", period_month, fee, uid):
@@ -1461,7 +1516,8 @@ def payment_refund():
             "VALUES (%s, %s, %s, %s, CURDATE(), %s, %s, 1, %s, %s)",
             (p["student_id"], p["group_id"], p["amount"], p["method"], receipt_no, f"Qaytarish (#{p['receipt_no']})", pid, session["user"]["id"]),
         )
-        cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (p["amount"], p["student_id"]))
+        ledger.post(cur, p["student_id"], -float(p["amount"]), "refund", note=f"#{p['receipt_no']} qaytarildi",
+                    ref_table="payments", ref_id=cur.lastrowid, group_id=p["group_id"], user_id=session["user"]["id"])
         return True
 
     try:
@@ -1477,18 +1533,106 @@ def payment_refund():
 
 
 @app.route("/enrollments/<int:eid>/status", methods=["POST"])
+@app.route("/enrollments/<int:eid>/action", methods=["POST"])
 @login_required(["admin", "manager", "receptionist"])
-def enrollment_status(eid):
-    enr = query("SELECT student_id FROM enrollments WHERE id = %s", (eid,), one=True)
+def enrollment_action(eid):
+    """Guruhdagi harakat sanasi bilan: chiqarish, muzlatish, davom ettirish, narx o'zgarishi, o'tkazish."""
+    enr = query("SELECT * FROM enrollments WHERE id = %s", (eid,), one=True)
     if not enr:
         abort(404)
     get_student_or_404(enr["student_id"])
-    st = request.form.get("status", "active")
-    if st not in ENROLLMENT_STATUSES:
+    action = request.form.get("action") or {
+        "dropped": "leave", "paused": "freeze", "active": "unfreeze", "completed": "leave",
+    }.get(request.form.get("status", ""), "")
+    if request.form.get("status") and request.form.get("status") not in ENROLLMENT_STATUSES:
         abort(400)
-    execute("UPDATE enrollments SET status = %s WHERE id = %s", (st, eid))
-    flash("Guruhdagi holat yangilandi.", "success")
-    return redirect(request.referrer or url_for("students"))
+    day = finance.parse_date(request.form.get("date"), date.today())
+    uid = session["user"]["id"]
+    note = request.form.get("note", "").strip()
+    back = redirect(request.referrer or url_for("student_view", sid=enr["student_id"]))
+    if action != "price" and day < finance.parse_date(str(enr["enrolled_at"])[:10], day):
+        flash("Sana guruhga qo'shilgan kundan oldin bo'lishi mumkin emas.", "error")
+        return back
+
+    if action == "leave" and enr["status"] in ("active", "paused"):
+        execute("UPDATE enrollments SET status = 'dropped', left_at = %s WHERE id = %s", (day.isoformat(), eid))
+        _enrollment_event(enr, "leave", day, note=note, user_id=uid)
+        flash(f"O'quvchi {day} dan guruhdan chiqarildi. Oylik shu kungacha hisoblanadi.", "success")
+    elif action == "freeze" and enr["status"] == "active":
+        execute("UPDATE enrollments SET status = 'paused' WHERE id = %s", (eid,))
+        _enrollment_event(enr, "freeze", day, note=note, user_id=uid)
+        flash(f"{day} dan muzlatildi. Muzlatilgan kunlar uchun oylik yozilmaydi.", "success")
+    elif action == "unfreeze" and enr["status"] == "paused":
+        execute("UPDATE enrollments SET status = 'active' WHERE id = %s", (eid,))
+        _enrollment_event(enr, "unfreeze", day, note=note, user_id=uid)
+        flash(f"{day} dan davom ettirildi.", "success")
+    elif action == "price":
+        if session["user"]["role"] not in ("admin", "manager"):
+            abort(403)
+        month = finance.parse_month(request.form.get("month"))
+        try:
+            new_fee = float(request.form.get("monthly_fee"))
+            new_disc = float(request.form.get("discount_percent") or 0)
+        except (TypeError, ValueError):
+            flash("Narx noto'g'ri.", "error")
+            return back
+        if new_fee < 0 or not 0 <= new_disc <= 100:
+            flash("Narx musbat, chegirma 0–100% oralig'ida bo'lishi kerak.", "error")
+            return back
+        old = f"{float(enr['monthly_fee'] or 0):.0f}|{float(enr['discount_percent'] or 0):g}"
+        execute("UPDATE enrollments SET monthly_fee = %s, discount_percent = %s WHERE id = %s", (new_fee, new_disc, eid))
+        _enrollment_event(enr, "price", f"{month}-01", old_value=old, new_value=f"{new_fee:.0f}|{new_disc:g}", note=note, user_id=uid)
+        log_audit("price_change", "enrollment", eid, f"{old} -> {new_fee:.0f}|{new_disc:g} ({month} dan)")
+        flash(f"Yangi narx {month} oyidan boshlab qo'llanadi.", "success")
+    elif action == "transfer" and enr["status"] in ("active", "paused"):
+        target = request.form.get("target_group_id", type=int)
+        if not target or target == enr["group_id"]:
+            flash("Boshqa guruhni tanlang.", "error")
+            return back
+        get_group_or_404(target)
+        execute("UPDATE enrollments SET status = 'dropped', left_at = %s WHERE id = %s", (day.isoformat(), eid))
+        _enrollment_event(enr, "leave", day, new_value=f"guruh {target}", note=note or "Boshqa guruhga o'tkazildi", user_id=uid)
+        enroll_student(enr["student_id"], target, day, note=f"{enr['group_id']}-guruhdan o'tkazildi")
+        flash(f"{day} dan boshqa guruhga o'tkazildi. Har bir guruh uchun o'z kunlari hisoblanadi.", "success")
+    else:
+        flash("Bu amalni hozirgi holatda bajarib bo'lmaydi.", "error")
+        return back
+    log_audit(action, "enrollment", eid, f"{day} {note}")
+    return back
+
+
+@app.route("/students/<int:sid>/adjust", methods=["POST"])
+@login_required(["admin", "accountant"])
+def student_adjust(sid):
+    get_student_or_404(sid)
+    reason = request.form.get("reason", "").strip()
+    try:
+        amount = float((request.form.get("amount") or "").replace(" ", ""))
+    except ValueError:
+        amount = 0
+    if not amount or not reason:
+        flash("Summa va sabab majburiy.", "error")
+        return redirect(url_for("student_view", sid=sid))
+    ledger.adjust(sid, amount, reason, session["user"]["id"])
+    log_audit("adjustment", "student", sid, f"{amount:+.0f}: {reason}")
+    flash("Tuzatish yozuvi qo'shildi.", "success")
+    return redirect(url_for("student_view", sid=sid))
+
+
+@app.route("/ledger/check", methods=["GET", "POST"])
+@login_required(["admin", "accountant"])
+def ledger_check():
+    """Har bir o'quvchi balansi hisob daftaridagi yozuvlar yig'indisiga tengmi."""
+    if request.method == "POST":
+        sid = request.form.get("student_id", type=int)
+        if sid:
+            before = query("SELECT balance FROM students WHERE id = %s", (sid,), one=True)
+            ledger.recompute_cached_balance(sid)
+            log_audit("ledger_fix", "student", sid, f"balans {before['balance'] if before else '?'} -> {ledger.ledger_balance(sid)}")
+            flash("Balans hisob daftariga tenglandi.", "success")
+        return redirect(url_for("ledger_check"))
+    rows = ledger.mismatches()
+    return render_template("ledger_check.html", rows=rows)
 
 
 @app.route("/overdue")

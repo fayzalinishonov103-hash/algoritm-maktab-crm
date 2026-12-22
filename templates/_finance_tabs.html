@@ -9,6 +9,9 @@
   {% if session.user.role in ['admin', 'accountant'] %}
   <a class="{{ 'on' if ep == 'profit' }}" href="{{ url_for('profit') }}">📈 Foyda hisoboti</a>
   {% endif %}
+  {% if session.user.role in ['admin', 'accountant'] %}
+  <a class="{{ 'on' if ep == 'ledger_check' }}" href="{{ url_for('ledger_check') }}">📒 Balans tekshiruvi</a>
+  {% endif %}
   {% if session.user.role in ['admin', 'manager', 'accountant'] %}
   <a class="{{ 'on' if ep == 'branch_compare' }}" href="{{ url_for('branch_compare') }}">🏛️ Filiallar tahlili</a>
   {% endif %}
