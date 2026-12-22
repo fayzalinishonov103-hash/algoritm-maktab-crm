@@ -108,6 +108,20 @@
   </div>
 </div>
 
+{% if debt_history %}
+<div class="card">
+  <h2>📞 Qarz bo'yicha aloqalar</h2>
+  <table>
+    <thead><tr><th>Sana</th><th>Natija</th><th>Va'da</th><th>Izoh</th><th>Kim</th></tr></thead>
+    <tbody>{% for a in debt_history %}
+      <tr><td>{{ a.created_at|string|truncate(16, True, '') }}</td><td>{{ debt_results.get(a.result, a.result) }}</td>
+        <td>{% if a.promise_date %}{{ a.promise_date|string|truncate(10, True, '') }}{% if a.promise_amount %}, {{ a.promise_amount|money }}{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ a.note }}</td><td>{{ a.user_name or '' }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
 {% if session.user.role in ['admin', 'manager', 'receptionist'] %}
 <div class="card" id="ota-ona">
   <h2>📲 Ota-ona Telegram boti</h2>
