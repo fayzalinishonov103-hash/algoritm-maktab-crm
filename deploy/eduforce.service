@@ -1,0 +1,22 @@
+[Unit]
+Description=EduForce (o'quv markazlari CRM)
+After=network.target mariadb.service
+Requires=mariadb.service
+
+[Service]
+User=eduforce
+Group=eduforce
+WorkingDirectory=/opt/eduforce/app
+EnvironmentFile=/etc/eduforce/eduforce.env
+Environment=BG_LOCK_FILE=/opt/eduforce/logs/background.lock
+ExecStart=/opt/eduforce/venv/bin/gunicorn app:app --bind 127.0.0.1:8000 --workers 3 --threads 4 --timeout 120 --access-logfile /opt/eduforce/logs/access.log --error-logfile /opt/eduforce/logs/error.log
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/eduforce/data /opt/eduforce/backups /opt/eduforce/logs /opt/eduforce/app/uploads /opt/eduforce/app/logs
+
+[Install]
+WantedBy=multi-user.target

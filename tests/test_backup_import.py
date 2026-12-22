@@ -135,4 +135,4 @@ def test_school_name_from_settings(A, client):
         assert "Zukko Markaz" in client.get("/").get_data(as_text=True)
         assert client.get(f"/payments/{pid}/receipt").status_code == 200
     finally:
-        A.execute("UPDATE settings SET `value` = 'Algoritm' WHERE `key` = 'school_name'")
+        A.execute("UPDATE settings SET `value` = 'EduForce' WHERE `key` = 'school_name'")

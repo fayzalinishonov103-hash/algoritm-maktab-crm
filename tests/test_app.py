@@ -355,3 +355,16 @@ def test_mysql_mode_never_falls_back(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
     assert "OK" in out.stdout, out.stderr
     assert not (tmp_path / "no.db").exists()
+
+
+def test_forced_password_change_can_be_off_for_demo(A, client, monkeypatch):
+    monkeypatch.setattr(A.config, "FORCE_PASSWORD_CHANGE", False)
+    _new_user(A, "demo_kirish", "receptionist", password="Boshlangich1", must_change=1)
+    login(client, "demo_kirish", "Boshlangich1")
+    assert client.get("/students").status_code == 200
+
+
+def test_old_brand_not_shown(A, client):
+    login(client, "admin", "admin123")
+    for url in ("/", "/login", "/students", "/payments"):
+        assert "Algoritm" not in client.get(url).get_data(as_text=True).replace("Algoritmlar", "")

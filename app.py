@@ -311,7 +311,7 @@ def before_req():
     if gate is not None:
         return gate
     user = session.get("user")
-    if user and user.get("must_change_password") and request.endpoint not in ("profile", "logout") + _ALWAYS_OPEN:
+    if user and config.FORCE_PASSWORD_CHANGE and user.get("must_change_password") and request.endpoint not in ("profile", "logout") + _ALWAYS_OPEN:
         if request.method == "GET":
             flash("Xavfsizlik uchun avval parolingizni almashtiring.", "error")
         return redirect(url_for("profile"))
@@ -352,7 +352,7 @@ def _session_user(row):
         "role": row["role"],
         "branch_id": row["branch_id"],
         "teacher_id": row["teacher_id"],
-        "must_change_password": bool(row.get("must_change_password")),
+        "must_change_password": bool(row.get("must_change_password")) and config.FORCE_PASSWORD_CHANGE,
         "pw": _pw_fingerprint(row["password_hash"]),
     }
 
@@ -693,7 +693,7 @@ def profile():
             execute("UPDATE users SET full_name = %s, phone = %s WHERE id = %s", (full_name, phone, uid))
             session["user"]["full_name"] = full_name
             session.modified = True
-        must_change = session["user"].get("must_change_password")
+        must_change = config.FORCE_PASSWORD_CHANGE and session["user"].get("must_change_password")
         if must_change and not new_pass:
             flash("Yangi parolni kiriting.", "error")
             return redirect(url_for("profile"))

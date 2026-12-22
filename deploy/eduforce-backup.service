@@ -1,0 +1,7 @@
+[Unit]
+Description=EduForce kunlik zaxira
+After=mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/eduforce-backup
