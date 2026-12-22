@@ -943,6 +943,7 @@ def migrate_schema():
         execute("CREATE UNIQUE INDEX uniq_closing_day ON cash_closings (closing_date, branch_key)")
 
     _flag_default_passwords()
+    _rename_old_brand()
 
 
 def _backfill_refund_links():
@@ -964,9 +965,20 @@ def _backfill_refund_links():
             linked.add(orig["id"])
 
 
+def _rename_old_brand():
+    """Eski "Algoritm" nomi qolgan bo'lsa (namoyish ma'lumotlari), bir marta yangi nomga almashtiriladi."""
+    if query("SELECT `value` FROM settings WHERE `key` = 'brand_renamed'", one=True):
+        return
+    for key, old, new in (("school_name", "Algoritm", config.SCHOOL_NAME),
+                          ("school_subtitle", "Zamonaviy Ta'lim Markazi", config.SCHOOL_SUBTITLE),
+                          ("footer_text", "Algoritm%", f"{config.SCHOOL_NAME} CRM")):
+        execute("UPDATE settings SET `value` = %s WHERE `key` = %s AND `value` LIKE %s", (new, key, old))
+    execute("INSERT INTO settings (`key`, `value`) VALUES ('brand_renamed', '1')")
+
+
 def _flag_default_passwords():
     """Standart demo parollari bilan qolgan hisoblarni parolni almashtirishga majburlaydi."""
-    if config.SEED_DEMO_PASSWORDS:
+    if config.SEED_DEMO_PASSWORDS or not config.FORCE_PASSWORD_CHANGE:
         return
     done = query("SELECT `value` FROM settings WHERE `key` = 'default_pw_checked'", one=True)
     if done:
@@ -1038,7 +1050,8 @@ def seed_initial_data():
         execute(
             "INSERT INTO users (username, password_hash, full_name, role, phone, branch_id, teacher_id, must_change_password) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (uname, generate_password_hash(pwd), fname, role, phone, br, tid, 0 if demo_mode else 1)
+            (uname, generate_password_hash(pwd), fname, role, phone, br, tid,
+             0 if (demo_mode or not config.FORCE_PASSWORD_CHANGE) else 1)
         )
         created.append((uname, pwd))
     if not demo_mode:
@@ -1081,7 +1094,7 @@ def seed_initial_data():
     g3 = execute(
         "INSERT INTO study_groups (name, course_id, teacher_id, branch_id, room_id, schedule_days, schedule_time, start_date, max_students, status) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s, CURDATE(), %s, 'active')",
-        ("ALG-09 (Olimpiada)", c3, t3, b1, r3, "Du-Chor-Ju", "16:00 - 18:00", 18)
+        ("OLY-09 (Olimpiada)", c3, t3, b1, r3, "Du-Chor-Ju", "16:00 - 18:00", 18)
     )
     g4 = execute(
         "INSERT INTO study_groups (name, course_id, teacher_id, branch_id, room_id, schedule_days, schedule_time, start_date, max_students, status) "
@@ -1123,7 +1136,7 @@ def seed_initial_data():
             execute(
                 "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note) "
                 "VALUES (%s, %s, %s, 'click', CURDATE(), %s, %s)",
-                (sid, gid, bal, f"ALG-{sid:04d}", "Oylik kurs to'lovi")
+                (sid, gid, bal, f"{config.RECEIPT_PREFIX}-{sid:04d}", "Oylik kurs to'lovi")
             )
 
     # 9. Leads
@@ -1152,8 +1165,8 @@ def seed_initial_data():
 
     # 11. Settings
     default_settings = [
-        ("school_name", "Algoritm"),
-        ("school_subtitle", "Zamonaviy Ta'lim Markazi"),
+        ("school_name", config.SCHOOL_NAME),
+        ("school_subtitle", config.SCHOOL_SUBTITLE),
         ("school_phone", "+998 71 200 00 00"),
         ("school_address", "Toshkent sh., Yunusobod tumani"),
         ("footer_text", f"{config.SCHOOL_NAME} CRM"),

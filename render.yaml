@@ -17,9 +17,9 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: SCHOOL_NAME
-        value: Algoritm
+        value: EduForce
       - key: SCHOOL_SUBTITLE
-        value: Zamonaviy Ta'lim Markazi
+        value: O'quv markazi boshqaruvi
 
 # DIQQAT: MA'LUMOTLAR SAQLANISHI
 # Render bepul (free) tarifida disk vaqtinchalik: har deploy yoki qayta ishga

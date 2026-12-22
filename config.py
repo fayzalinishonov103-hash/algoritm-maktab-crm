@@ -43,14 +43,14 @@ class Config:
     }
 
     # School Info
-    SCHOOL_NAME = os.getenv('SCHOOL_NAME', 'Algoritm')
-    SCHOOL_SUBTITLE = os.getenv('SCHOOL_SUBTITLE', 'Zamonaviy Ta\'lim Markazi')
+    SCHOOL_NAME = os.getenv('SCHOOL_NAME', 'EduForce')
+    SCHOOL_SUBTITLE = os.getenv('SCHOOL_SUBTITLE', 'O\'quv markazi boshqaruvi')
     SCHOOL_PHONE = os.getenv('SCHOOL_PHONE', '+998 71 200 00 00')
     SCHOOL_ADDRESS = os.getenv('SCHOOL_ADDRESS', 'Toshkent sh.')
-    SCHOOL_EMAIL = os.getenv('SCHOOL_EMAIL', 'info@algoritm.uz')
+    SCHOOL_EMAIL = os.getenv('SCHOOL_EMAIL', '')
     SCHOOL_LOGO = os.getenv('SCHOOL_LOGO', '/static/img/logo.png')
     # Chek raqami boshidagi qisqa nom (masalan ALG-261222-0A1B2C)
-    RECEIPT_PREFIX = (os.getenv('RECEIPT_PREFIX', 'ALG').strip().upper() or 'ALG')[:6]
+    RECEIPT_PREFIX = (os.getenv('RECEIPT_PREFIX', 'EF').strip().upper() or 'EF')[:6]
 
     # Telegram
     TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')
@@ -91,6 +91,8 @@ class Config:
     ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', '')
     # Faqat lokal demo/taqdimot uchun: admin123, manager123 ... parollari bilan to'ldirish
     SEED_DEMO_PASSWORDS = os.getenv('SEED_DEMO_PASSWORDS', '0') == '1'
+    # Birinchi kirishda parolni almashtirishni talab qilish. Faqat namoyish saytida 0 qilinadi.
+    FORCE_PASSWORD_CHANGE = os.getenv('FORCE_PASSWORD_CHANGE', '1') != '0'
 
     # Ko'p markazli (oylik obuna) rejim. 0 bo'lsa sayt avvalgidek bitta markaz uchun ishlaydi.
     MULTI_TENANT = os.getenv('MULTI_TENANT', '0') == '1'
