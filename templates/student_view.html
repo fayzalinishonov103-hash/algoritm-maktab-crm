@@ -124,15 +124,19 @@
       <tr>
         <td>{{ i.title }}</td>
         <td>{{ i.due_date }}</td>
-        <td><strong>{{ i.amount | money }} so'm</strong></td>
+        <td><strong>{{ i.amount | money }} so'm</strong>{% if i.paid_amount|float > 0 and i.status != 'paid' %}<br><small>To'langan: {{ i.paid_amount | money }}</small>{% endif %}</td>
         <td>
           {% if i.status == 'paid' %}<span class="badge ok">To'langan</span>
+          {% elif i.status == 'partial' %}<span class="badge warn">Qisman</span>
           {% else %}<span class="badge warn">Kutilmoqda</span>{% endif %}
         </td>
         <td>
           {% if i.status != 'paid' %}
-          <form method="post" action="{{ url_for('installment_pay', iid=i.id) }}">
+          <form method="post" action="{{ url_for('installment_pay', iid=i.id) }}" style="display:flex;gap:5px;flex-wrap:wrap;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="form_token" value="{{ new_form_token() }}">
+            <input type="number" name="amount" min="1" max="{{ (i.amount|float - i.paid_amount|float)|int }}" value="{{ (i.amount|float - i.paid_amount|float)|int }}" style="width:110px;">
+            <select name="method"><option value="naqd">naqd</option><option value="karta">karta</option><option value="click">click</option><option value="payme">payme</option><option value="uzum">uzum</option><option value="bank">bank</option></select>
             <button class="btn sm primary">✅ To'lash</button>
           </form>
           {% endif %}

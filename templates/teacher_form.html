@@ -10,8 +10,19 @@
       <div class="fg"><label>Telefon</label><input name="phone" value="{{ teacher.phone if teacher else '+998 ' }}"></div>
       <div class="fg"><label>Mutaxassislik</label><input name="specialty" value="{{ teacher.specialty if teacher else '' }}" placeholder="Python / Frontend"></div>
       <div class="fg"><label>Oylik ulush (%)</label><input type="number" name="salary_percent" value="{{ teacher.salary_percent|int if teacher else 40 }}"></div>
-      <div class="fg"><label>Soatbay stavka (har bir dars uchun, so'm)</label><input type="number" name="hourly_rate" step="5000" value="{{ teacher.hourly_rate|int if teacher else 0 }}"></div>
+      <div class="fg"><label>Foiz qaysi puldan</label>
+        <select name="salary_base">
+          <option value="accrued" {{ 'selected' if not teacher or teacher.salary_base != 'paid' }}>Hisoblangan oylikdan</option>
+          <option value="paid" {{ 'selected' if teacher and teacher.salary_base == 'paid' }}>Haqiqatda tushgan puldan</option>
+        </select></div>
+      <div class="fg"><label>Har bir dars uchun haq (so'm)</label><input type="number" name="hourly_rate" min="0" step="1000" value="{{ teacher.hourly_rate|int if teacher else 0 }}"></div>
+      <div class="fg"><label>Har bir o'quvchi uchun haq (so'm/oy)</label><input type="number" name="per_student_rate" min="0" step="1000" value="{{ teacher.per_student_rate|int if teacher and teacher.per_student_rate else 0 }}"></div>
+      <div class="fg"><label>Belgilangan oylik (so'm)</label><input type="number" name="fixed_salary" min="0" step="10000" value="{{ teacher.fixed_salary|int if teacher and teacher.fixed_salary else 0 }}"></div>
+      <div class="fg"><label>Davomat bonusi (85%+ bo'lsa ulushga +5%)</label>
+        <select name="kpi_bonus"><option value="1">Ha</option><option value="0" {{ 'selected' if teacher and teacher.kpi_bonus == 0 }}>Yo'q</option></select></div>
+      {% if teacher %}<div class="fg"><label>Holat</label><select name="is_active"><option value="1">Faol</option><option value="0" {{ 'selected' if not teacher.is_active }}>Ishlamaydi</option></select></div>{% endif %}
     </div>
+    <p style="color:var(--muted);font-size:13px;">Maosh = foiz ulushi + o'quvchi boshiga haq + dars uchun haq + belgilangan oylik + bonuslar − ushlab qolishlar. Kerakmaganini 0 qoldiring.</p>
     <div class="fg"><label>Bio</label><textarea name="bio" rows="2">{{ teacher.bio if teacher else '' }}</textarea></div>
     <button class="btn primary">Saqlash</button>
   </form>

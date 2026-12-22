@@ -702,6 +702,50 @@ def student_view(sid):
     )
 
 
+def _apply_to_installments(cur, sid, amount, first_iid=None):
+    """To'lovni o'quvchining to'lanmagan grafiklariga taqsimlaydi: avval tanlangani, keyin muddati
+    eng yaqini. Qancha qismi grafikka tushganini qaytaradi."""
+    lock = "" if is_sqlite() else " FOR UPDATE"
+    cur.execute(
+        "SELECT id, amount, paid_amount FROM installments WHERE student_id = %s AND status != 'paid' "
+        "ORDER BY CASE WHEN id = %s THEN 0 ELSE 1 END, due_date, id" + lock,
+        (sid, first_iid or 0),
+    )
+    left = round(float(amount), 2)
+    applied = 0.0
+    for r in cur.fetchall():
+        if left <= 0:
+            break
+        need = round(float(r["amount"]) - float(r["paid_amount"] or 0), 2)
+        take = min(need, left)
+        if take <= 0:
+            continue
+        status = "paid" if take >= need else "partial"
+        cur.execute("UPDATE installments SET paid_amount = paid_amount + %s, status = %s WHERE id = %s", (take, status, r["id"]))
+        left -= take
+        applied += take
+    return applied
+
+
+def _unapply_installments(cur, sid, amount):
+    """Qaytarilgan pul grafikdan ham ayiriladi: oxirgi to'langan grafikdan boshlab."""
+    cur.execute(
+        "SELECT id, amount, paid_amount FROM installments WHERE student_id = %s AND paid_amount > 0 ORDER BY due_date DESC, id DESC",
+        (sid,),
+    )
+    left = round(float(amount), 2)
+    for r in cur.fetchall():
+        if left <= 0:
+            break
+        take = min(float(r["paid_amount"]), left)
+        new_paid = round(float(r["paid_amount"]) - take, 2)
+        cur.execute(
+            "UPDATE installments SET paid_amount = %s, status = %s WHERE id = %s",
+            (new_paid, "pending" if new_paid <= 0 else "partial", r["id"]),
+        )
+        left -= take
+
+
 @app.route("/students/<int:sid>/installments/add", methods=["POST"])
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def installment_add(sid):
@@ -726,34 +770,44 @@ def installment_pay(iid):
     if not inst:
         abort(404)
     student = get_student_or_404(inst["student_id"])
+    back = redirect(url_for("student_view", sid=inst["student_id"]))
     if _day_closed(date.today(), student["branch_id"]):
         flash("Bugungi kassa yopilgan.", "error")
-        return redirect(url_for("student_view", sid=inst["student_id"]))
+        return back
+    remaining = round(float(inst["amount"]) - float(inst["paid_amount"] or 0), 2)
+    if inst["status"] == "paid" or remaining <= 0:
+        flash("Bu grafik allaqachon to'langan.", "error")
+        return back
+    amount = _num("amount", remaining) if request.form.get("amount") else remaining
+    if amount <= 0:
+        flash("Summa musbat bo'lishi kerak.", "error")
+        return back
+    method = request.form.get("method", "naqd")
+    method = method if method in config.PAYMENT_METHODS else "naqd"
+    token = (request.form.get("form_token") or "").strip()[:40] or None
+    uid = session["user"]["id"]
 
     def _pay(cur):
-        # Holat tranzaksiya ichida tekshiriladi: ikki marta bosish ikki to'lov yaratmaydi
+        receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
         cur.execute(
-            "UPDATE installments SET paid_amount = amount, status = 'paid' WHERE id = %s AND status != 'paid'",
-            (iid,),
+            "INSERT INTO payments (student_id, amount, method, payment_date, receipt_no, note, created_by, client_token) "
+            "VALUES (%s, %s, %s, CURDATE(), %s, %s, %s, %s)",
+            (inst["student_id"], amount, method, receipt_no, f"Grafik to'lovi: {inst['title']}", uid, token),
         )
-        if cur.rowcount != 1:
-            return False
-        rem = float(inst["amount"]) - float(inst["paid_amount"] or 0)
-        receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(2).upper()}"
-        cur.execute(
-            "INSERT INTO payments (student_id, amount, method, payment_date, receipt_no, note, created_by) "
-            "VALUES (%s, %s, 'naqd', CURDATE(), %s, %s, %s)",
-            (inst["student_id"], rem, receipt_no, f"Grafik to'lovi: {inst['title']}", session["user"]["id"]),
-        )
-        ledger.post(cur, inst["student_id"], rem, "payment", note=f"Grafik: {inst['title']} ({receipt_no})",
-                    ref_table="payments", ref_id=cur.lastrowid, user_id=session["user"]["id"])
-        return True
+        pid = cur.lastrowid
+        ledger.post(cur, inst["student_id"], amount, "payment", note=f"Grafik: {inst['title']} ({receipt_no})",
+                    ref_table="payments", ref_id=pid, user_id=uid)
+        _apply_to_installments(cur, inst["student_id"], amount, first_iid=iid)
+        return pid
 
-    if transaction(_pay):
-        flash("Grafik bo'yicha to'lov qabul qilindi!", "success")
-    else:
-        flash("Bu grafik allaqachon to'langan.", "error")
-    return redirect(url_for("student_view", sid=inst["student_id"]))
+    try:
+        pid = transaction(_pay)
+    except (pymysql.err.IntegrityError, sqlite3.IntegrityError):
+        flash("Bu to'lov allaqachon qabul qilingan.", "error")
+        return back
+    log_audit("payment", "payment", pid, f"Grafik #{iid}: +{amount:.0f} ({method})")
+    flash("Grafik bo'yicha to'lov qabul qilindi!", "success")
+    return back
 
 
 @app.route("/students/<int:sid>/edit", methods=["GET", "POST"])
@@ -1328,6 +1382,7 @@ def payments():
             pid = cur.lastrowid
             ledger.post(cur, sid, amount, "payment", entry_date=pdate, note=f"{method} ({receipt_no})",
                         ref_table="payments", ref_id=pid, group_id=gid, user_id=session["user"]["id"])
+            _apply_to_installments(cur, sid, amount, request.form.get("installment_id", type=int))
             return pid
 
         try:
@@ -1343,7 +1398,7 @@ def payments():
     sbf_sql, sbf_params = branch_filter_sql("s")
     rows = query(
         "SELECT p.*, s.full_name AS student_name, s.phone, g.name AS group_name, "
-        "(SELECT COUNT(*) FROM payments r WHERE r.refund_of = p.id) AS refunded "
+        "(SELECT COALESCE(SUM(r.amount), 0) FROM payments r WHERE r.refund_of = p.id) AS refunded "
         "FROM payments p JOIN students s ON s.id = p.student_id "
         "LEFT JOIN study_groups g ON g.id = p.group_id WHERE 1=1 " + sbf_sql +
         "ORDER BY p.id DESC LIMIT 100",
@@ -1505,30 +1560,48 @@ def payment_refund():
     if _day_closed(date.today(), p["branch_id"]):
         flash("Bugungi kassa yopilgan, qaytarishni ertaga kiriting.", "error")
         return redirect(url_for("payments"))
+    original = float(p["amount"])
+    amount = _num("amount", original) if request.form.get("amount") else None
+    reason = request.form.get("reason", "").strip()
+    uid = session["user"]["id"]
+
+    class _NothingLeft(Exception):
+        pass
 
     def _do_refund(cur):
-        cur.execute("SELECT id FROM payments WHERE refund_of = %s", (pid,))
-        if cur.fetchone():
-            return False
-        receipt_no = f"REF-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(2).upper()}"
+        # Avval yozuv qo'shilib o'quvchi qatori qulflanadi, keyin qolgan summa tekshiriladi:
+        # ikki parallel qaytarish jami to'lovdan oshib keta olmaydi
+        entry_id = ledger.post(cur, p["student_id"], 0, "refund", note=f"#{p['receipt_no']} qaytarildi",
+                               group_id=p["group_id"], user_id=uid)
+        lock = "" if is_sqlite() else " FOR UPDATE"
+        cur.execute("SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE refund_of = %s" + lock, (pid,))
+        already = float(cur.fetchone()["s"] or 0)
+        left = round(original - already, 2)
+        amt = left if amount is None else round(min(amount, left), 2)
+        if left <= 0 or amt <= 0:
+            raise _NothingLeft()
+        receipt_no = f"REF-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
+        note = f"Qaytarish (#{p['receipt_no']})" + (f": {reason}" if reason else "")
         cur.execute(
             "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, is_refund, refund_of, created_by) "
             "VALUES (%s, %s, %s, %s, CURDATE(), %s, %s, 1, %s, %s)",
-            (p["student_id"], p["group_id"], p["amount"], p["method"], receipt_no, f"Qaytarish (#{p['receipt_no']})", pid, session["user"]["id"]),
+            (p["student_id"], p["group_id"], amt, p["method"], receipt_no, note[:255], pid, uid),
         )
-        ledger.post(cur, p["student_id"], -float(p["amount"]), "refund", note=f"#{p['receipt_no']} qaytarildi",
-                    ref_table="payments", ref_id=cur.lastrowid, group_id=p["group_id"], user_id=session["user"]["id"])
-        return True
+        ref_pid = cur.lastrowid
+        cur.execute("UPDATE ledger_entries SET amount = %s, ref_table = 'payments', ref_id = %s WHERE id = %s", (-amt, ref_pid, entry_id))
+        cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (amt, p["student_id"]))
+        _unapply_installments(cur, p["student_id"], amt)
+        return amt
 
     try:
         done = transaction(_do_refund)
-    except (pymysql.err.IntegrityError, sqlite3.IntegrityError):
-        done = False  # parallel so'rov allaqachon qaytargan (uniq_refund_of)
+    except (_NothingLeft, pymysql.err.IntegrityError, sqlite3.IntegrityError):
+        done = None
     if not done:
-        flash("Bu to'lov allaqachon qaytarilgan.", "error")
+        flash("Bu to'lov to'liq qaytarilgan.", "error")
         return redirect(url_for("payments"))
-    log_audit("refund", "payment", pid, f"Qaytarildi: {p['amount']}")
-    flash("To'lov qaytarildi va o'quvchi balansidan yechildi.", "success")
+    log_audit("refund", "payment", pid, f"Qaytarildi: {done:.0f} / {original:.0f} {reason}")
+    flash(f"{done:,.0f} so'm qaytarildi va o'quvchi balansidan yechildi.".replace(",", " "), "success")
     return redirect(url_for("payments"))
 
 
@@ -1842,20 +1915,40 @@ def teachers():
     return render_template("teachers.html", teachers=rows, month=month)
 
 
+def _num(name, default=0.0, lo=0.0, hi=None):
+    try:
+        v = float((request.form.get(name) or "").replace(" ", "") or default)
+    except ValueError:
+        v = default
+    v = max(lo, v)
+    return min(v, hi) if hi is not None else v
+
+
+def _salary_form_values():
+    base = request.form.get("salary_base", "accrued")
+    return (
+        _num("salary_percent", 40, 0, 100),
+        _num("hourly_rate"),
+        base if base in finance.SALARY_BASES else "accrued",
+        _num("per_student_rate"),
+        _num("fixed_salary"),
+        1 if request.form.get("kpi_bonus", "1") == "1" else 0,
+    )
+
+
 @app.route("/teachers/add", methods=["GET", "POST"])
 @login_required(["admin", "manager"])
 def teacher_add():
     if request.method == "POST":
         tid = execute(
-            "INSERT INTO teachers (full_name, phone, specialty, bio, salary_percent, hourly_rate) VALUES (%s, %s, %s, %s, %s, %s)",
+            "INSERT INTO teachers (full_name, phone, specialty, bio, salary_percent, hourly_rate, "
+            "salary_base, per_student_rate, fixed_salary, kpi_bonus) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 request.form.get("full_name", "").strip(),
                 request.form.get("phone", "").strip(),
                 request.form.get("specialty", "").strip(),
                 request.form.get("bio", "").strip(),
-                float(request.form.get("salary_percent") or 40),
-                float(request.form.get("hourly_rate") or 0),
-            ),
+            ) + _salary_form_values(),
         )
         flash("O'qituvchi qo'shildi.", "success")
         return redirect(url_for("teacher_view", tid=tid))
@@ -1870,14 +1963,14 @@ def teacher_edit(tid):
         abort(404)
     if request.method == "POST":
         execute(
-            "UPDATE teachers SET full_name=%s, phone=%s, specialty=%s, bio=%s, salary_percent=%s, hourly_rate=%s, is_active=%s WHERE id=%s",
+            "UPDATE teachers SET full_name=%s, phone=%s, specialty=%s, bio=%s, salary_percent=%s, hourly_rate=%s, "
+            "salary_base=%s, per_student_rate=%s, fixed_salary=%s, kpi_bonus=%s, is_active=%s WHERE id=%s",
             (
                 request.form.get("full_name", "").strip(),
                 request.form.get("phone", "").strip(),
                 request.form.get("specialty", "").strip(),
                 request.form.get("bio", "").strip(),
-                float(request.form.get("salary_percent") or 40),
-                float(request.form.get("hourly_rate") or 0),
+            ) + _salary_form_values() + (
                 1 if request.form.get("is_active", "1") == "1" else 0,
                 tid,
             ),
@@ -1928,12 +2021,62 @@ def teacher_payout(tid):
         flash("Bu kunning kassasi yopilgan. Boshqa sanani tanlang.", "error")
         return redirect(url_for("teacher_view", tid=tid))
     month = finance.parse_month(request.form.get("period_month"))
+    kind = "advance" if request.form.get("kind") == "advance" else "salary"
+    method = request.form.get("method", "naqd")
+    method = method if method in config.PAYMENT_METHODS else "naqd"
     pid = execute(
-        "INSERT INTO teacher_payouts (teacher_id, amount, payout_date, period_month, note, created_by) VALUES (%s, %s, %s, %s, %s, %s)",
-        (tid, amount, pdate.isoformat(), month, request.form.get("note", "").strip(), session["user"]["id"]),
+        "INSERT INTO teacher_payouts (teacher_id, amount, payout_date, period_month, note, created_by, kind, method) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (tid, amount, pdate.isoformat(), month, request.form.get("note", "").strip(), session["user"]["id"], kind, method),
     )
-    log_audit("payout", "teacher", tid, f"{month} uchun {amount:.0f} so'm (to'lov #{pid})")
+    log_audit("payout", "teacher", tid, f"{month} uchun {'avans' if kind == 'advance' else 'maosh'} {amount:.0f} so'm, {method} (#{pid})")
     flash("O'qituvchiga ish haqi to'landi.", "success")
+    return redirect(url_for("teacher_view", tid=tid, month=month))
+
+
+@app.route("/teachers/<int:tid>/adjust", methods=["POST"])
+@login_required(["admin", "accountant"])
+def teacher_salary_adjust(tid):
+    teacher = query("SELECT * FROM teachers WHERE id = %s", (tid,), one=True)
+    if not teacher:
+        abort(404)
+    month = finance.parse_month(request.form.get("period_month"))
+    kind = request.form.get("kind")
+    amount = _num("amount")
+    reason = request.form.get("reason", "").strip()
+    if kind not in ("bonus", "deduction") or amount <= 0 or not reason:
+        flash("Turi, musbat summa va sabab majburiy.", "error")
+    elif finance.teacher_salary(teacher, month).get("closed"):
+        flash(f"{month} oyi yopilgan, o'zgartirib bo'lmaydi.", "error")
+    else:
+        execute(
+            "INSERT INTO salary_adjustments (teacher_id, period_month, kind, amount, reason, created_by) VALUES (%s, %s, %s, %s, %s, %s)",
+            (tid, month, kind, amount, reason[:255], session["user"]["id"]),
+        )
+        log_audit("salary_" + kind, "teacher", tid, f"{month}: {amount:.0f} so'm, {reason}")
+        flash("Qo'shildi.", "success")
+    return redirect(url_for("teacher_view", tid=tid, month=month))
+
+
+@app.route("/teachers/<int:tid>/close-month", methods=["POST"])
+@login_required(["admin", "accountant"])
+def teacher_close_month(tid):
+    teacher = query("SELECT * FROM teachers WHERE id = %s", (tid,), one=True)
+    if not teacher:
+        abort(404)
+    month = finance.parse_month(request.form.get("period_month"))
+    if month >= finance.current_month():
+        flash("Faqat tugagan oyni yopish mumkin.", "error")
+    else:
+        try:
+            ok = finance.close_salary_month(teacher, month, session["user"]["id"])
+        except (pymysql.err.IntegrityError, sqlite3.IntegrityError):
+            ok = False
+        if ok:
+            log_audit("salary_close", "teacher", tid, month)
+            flash(f"{month} oyi maoshi yopildi. Endi bu raqam o'zgarmaydi.", "success")
+        else:
+            flash("Bu oy allaqachon yopilgan.", "error")
     return redirect(url_for("teacher_view", tid=tid, month=month))
 
 

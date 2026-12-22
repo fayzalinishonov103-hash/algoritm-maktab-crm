@@ -11,13 +11,49 @@
 </div>
 
 <div class="grid-4">
-  <div class="kpi"><div class="lbl">{{ month }}: guruhlar oyligi</div><div class="val" style="font-size:19px;">{{ sal.tuition | money }} so'm</div>
-    <div class="sub">{% if sal.estimated %}Oy hali hisoblanmagan, faol o'quvchilardan taxmin{% else %}Shu oy yozilgan oylik hisoblar (chegirmalar bilan){% endif %}</div></div>
-  <div class="kpi"><div class="lbl">Jami maosh</div><div class="val" style="font-size:19px;color:var(--primary);">{{ sal.total | money }} so'm</div>
-    <div class="sub">Ulush {{ sal.percent|round(1) }}%: {{ sal.share | money }} · Soatbay ({{ sal.lessons }} dars): {{ sal.hourly | money }} · Bonus: {{ sal.bonus | money }}</div></div>
-  <div class="kpi"><div class="lbl">Shu oy uchun to'langan</div><div class="val" style="font-size:19px;color:var(--accent);">{{ sal.paid | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Qoldiq</div><div class="val" style="font-size:19px;">{{ sal.remaining | money }} so'm</div>
-    <div class="sub">Davomat: {{ sal.att_rate }}%{% if sal.bonus %} (bonus berildi){% endif %}</div></div>
+  <div class="kpi"><div class="lbl">Foiz asosi ({{ 'tushgan pul' if sal.base == 'paid' else 'hisoblangan oylik' }})</div><div class="val" style="font-size:19px;">{{ sal.tuition | money }} so'm</div>
+    <div class="sub">{% if sal.estimated %}Oy hali hisoblanmagan, faol o'quvchilardan taxmin{% else %}Hisoblangan: {{ sal.accrued | money }} · Tushgan: {{ sal.collected | money }}{% endif %}</div></div>
+  <div class="kpi"><div class="lbl">Jami maosh{% if sal.closed %} <span class="badge ok">yopilgan</span>{% endif %}</div><div class="val" style="font-size:19px;color:var(--primary);">{{ sal.total | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Shu oy uchun berilgan</div><div class="val" style="font-size:19px;color:var(--accent);">{{ sal.paid | money }} so'm</div><div class="sub">Shundan avans: {{ sal.advances | money }}</div></div>
+  <div class="kpi"><div class="lbl">Qoldiq</div><div class="val" style="font-size:19px;">{{ sal.remaining | money }} so'm</div><div class="sub">Davomat: {{ sal.att_rate }}%</div></div>
+</div>
+
+<div class="card">
+  <h2>🧮 {{ month }} maoshi qanday hisoblandi</h2>
+  <table>
+    <tbody>
+      <tr><td>Foiz ulushi: {{ sal.tuition | money }} × {{ sal.percent|round(1) }}%</td><td><strong>{{ sal.share | money }}</strong></td></tr>
+      {% if sal.per_student %}<tr><td>O'quvchi boshiga haq: {{ sal.students }} nafar</td><td><strong>{{ sal.per_student | money }}</strong></td></tr>{% endif %}
+      {% if sal.hourly %}<tr><td>Dars uchun haq: {{ sal.lessons }} dars</td><td><strong>{{ sal.hourly | money }}</strong></td></tr>{% endif %}
+      {% if sal.fixed %}<tr><td>Belgilangan oylik</td><td><strong>{{ sal.fixed | money }}</strong></td></tr>{% endif %}
+      {% if sal.bonus %}<tr><td>Davomat bonusi (5%)</td><td><strong>{{ sal.bonus | money }}</strong></td></tr>{% endif %}
+      {% for a in sal.adjustments %}<tr><td>{{ 'Bonus' if a.kind == 'bonus' else 'Ushlab qolish' }}: {{ a.reason }}</td><td><strong>{{ '−' if a.kind == 'deduction' }}{{ a.amount | money }}</strong></td></tr>{% endfor %}
+      <tr><td><strong>Jami</strong></td><td><strong>{{ sal.total | money }} so'm</strong></td></tr>
+    </tbody>
+  </table>
+  {% if session.user.role in ['admin', 'accountant'] %}
+    {% if sal.closed %}
+      <p style="color:var(--muted);">Oy {{ sal.closed_at }} da yopilgan. Raqamlar o'zgarmaydi.</p>
+    {% else %}
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;">
+      <form method="post" action="{{ url_for('teacher_salary_adjust', tid=teacher.id) }}" style="display:flex;gap:6px;flex-wrap:wrap;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="period_month" value="{{ month }}">
+        <select name="kind"><option value="bonus">Bonus</option><option value="deduction">Ushlab qolish</option></select>
+        <input type="number" name="amount" min="1" required placeholder="Summa" style="width:120px;">
+        <input name="reason" required placeholder="Sabab" style="min-width:180px;">
+        <button class="btn sm">Qo'shish</button>
+      </form>
+      {% if month < today_str[:7] %}
+      <form method="post" action="{{ url_for('teacher_close_month', tid=teacher.id) }}" onsubmit="return confirm('Oy yopilsinmi? Keyin raqam o\'zgarmaydi.')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="period_month" value="{{ month }}">
+        <button class="btn sm primary">🔒 Oyni yopish</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% endif %}
 </div>
 
 <div class="grid-2">
@@ -46,6 +82,11 @@
         <div class="fg"><label>Summa *</label><input type="number" name="amount" required min="1" value="{{ sal.remaining|int if sal.remaining > 0 else '' }}"></div>
         <div class="fg"><label>Davr (Oy)</label><input type="month" name="period_month" value="{{ month }}"></div>
       </div>
+      <div class="form-grid">
+        <div class="fg"><label>Turi</label><select name="kind"><option value="salary">Maosh</option><option value="advance">Avans</option></select></div>
+        <div class="fg"><label>Usul</label><select name="method"><option value="naqd">Naqd</option><option value="karta">Karta</option><option value="bank">Bank</option></select></div>
+        <div class="fg"><label>Sana</label><input type="date" name="payout_date" value="{{ today_str }}"></div>
+      </div>
       <div class="fg"><label>Izoh</label><input name="note" placeholder="Oylik ish haqi"></div>
       <button class="btn primary">To'lash</button>
     </form>
@@ -56,10 +97,10 @@
 <div class="card">
   <h2>To'langan ish haqlari</h2>
   <table>
-    <thead><tr><th>Sana</th><th>Davr</th><th>Summa</th><th>Izoh</th></tr></thead>
+    <thead><tr><th>Sana</th><th>Davr</th><th>Turi</th><th>Usul</th><th>Summa</th><th>Izoh</th></tr></thead>
     <tbody>
       {% for p in payouts %}
-      <tr><td>{{ p.payout_date }}</td><td>{{ p.period_month }}</td><td><strong>{{ p.amount | money }} so'm</strong></td><td>{{ p.note }}</td></tr>
+      <tr><td>{{ p.payout_date }}</td><td>{{ p.period_month }}</td><td>{{ 'Avans' if p.kind == 'advance' else 'Maosh' }}</td><td>{{ p.method }}</td><td><strong>{{ p.amount | money }} so'm</strong></td><td>{{ p.note }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
