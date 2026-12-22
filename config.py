@@ -19,7 +19,7 @@ load_dotenv()
 class Config:
     # Flask
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-change-in-production')
-    DEBUG = os.getenv('FLASK_DEBUG', '1') == '1'
+    DEBUG = os.getenv('FLASK_DEBUG', '0') == '1'
     HOST = os.getenv('FLASK_HOST', '0.0.0.0' if os.getenv('PORT') else '127.0.0.1')
     PORT = int(os.getenv('PORT', os.getenv('FLASK_PORT', '5000')))
 
@@ -85,6 +85,10 @@ class Config:
     SESSION_LIFETIME = timedelta(hours=int(os.getenv('SESSION_LIFETIME_HOURS', '12')))
     MAX_LOGIN_ATTEMPTS = int(os.getenv('MAX_LOGIN_ATTEMPTS', '5'))
     LOGIN_LOCKOUT_MINUTES = int(os.getenv('LOGIN_LOCKOUT_MINUTES', '15'))
+    # Yangi bazada admin paroli (bo'sh bo'lsa tasodifiy parol yaratilib, logga chiqariladi)
+    ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', '')
+    # Faqat lokal demo/taqdimot uchun: admin123, manager123 ... parollari bilan to'ldirish
+    SEED_DEMO_PASSWORDS = os.getenv('SEED_DEMO_PASSWORDS', '0') == '1'
 
     # Pagination
     PER_PAGE = 25

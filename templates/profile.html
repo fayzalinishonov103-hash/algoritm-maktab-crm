@@ -8,7 +8,11 @@
     <div class="fg"><label>Login</label><input value="{{ user.username }}" disabled></div>
     <div class="fg"><label>Ism Familiya</label><input name="full_name" value="{{ user.full_name }}" required></div>
     <div class="fg"><label>Telefon</label><input name="phone" value="{{ user.phone }}"></div>
-    <div class="fg"><label>Yangi parol (o'zgartirish uchun)</label><input type="password" name="new_password" placeholder="Kamida 6 ta belgi"></div>
+    {% if session.user.must_change_password %}
+    <div class="badge bad" style="display:block;margin-bottom:12px;">Davom etish uchun boshlang'ich parolni yangisiga almashtiring.</div>
+    {% endif %}
+    <div class="fg"><label>Joriy parol (parolni o'zgartirish uchun)</label><input type="password" name="current_password" autocomplete="current-password"></div>
+    <div class="fg"><label>Yangi parol</label><input type="password" name="new_password" placeholder="Kamida 8 ta belgi" minlength="8" autocomplete="new-password" {% if session.user.must_change_password %}required{% endif %}></div>
     <button class="btn primary">Saqlash</button>
   </form>
 </div>

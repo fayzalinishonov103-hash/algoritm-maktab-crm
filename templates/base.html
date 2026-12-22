@@ -78,6 +78,12 @@
     {% endif %}
 
     <main class="content">
+      {% if db_fallback_warning %}
+      <div role="alert" style="margin:0 0 16px;padding:12px 16px;border-radius:12px;background:#fdecea;color:#8a1c12;border:1px solid #f5c2bc;font-size:14px;">
+        <strong>Diqqat:</strong> MySQL'ga ulanib bo'lmadi, ma'lumotlar vaqtincha SQLite fayliga yozilmoqda va phpMyAdmin'da ko'rinmaydi.
+        OpenServer'da MySQL'ni ishga tushiring, <code>.env</code> da <code>DB_ENGINE=mysql</code> qiling va saytni qayta ishga tushiring.
+      </div>
+      {% endif %}
       {% set msgs = get_flashed_messages(with_categories=true) %}
       {% if msgs %}
       <div class="toast-stack" id="toastStack">
@@ -200,9 +206,27 @@
     try {
       const res = await fetch('/api/quick-search?q=' + encodeURIComponent(q || ''));
       const data = await res.json();
-      cmdList.innerHTML = (data.items || []).map(it =>
-        `<a class="cmd-item" href="${it.url}"><span>${it.title}</span><small>${it.sub || ''}</small></a>`
-      ).join('') || '<div style="padding:14px;color:var(--muted);">Hech narsa topilmadi</div>';
+      // Nomlar foydalanuvchi kiritgan matn: HTML sifatida emas, faqat matn sifatida qo'yiladi (XSS himoyasi)
+      cmdList.replaceChildren();
+      const items = data.items || [];
+      items.forEach(it => {
+        const a = document.createElement('a');
+        a.className = 'cmd-item';
+        const url = String(it.url || '');
+        a.href = url.startsWith('/') && !url.startsWith('//') ? url : '#';
+        const span = document.createElement('span');
+        span.textContent = it.title || '';
+        const small = document.createElement('small');
+        small.textContent = it.sub || '';
+        a.append(span, small);
+        cmdList.appendChild(a);
+      });
+      if (!items.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:14px;color:var(--muted);';
+        empty.textContent = 'Hech narsa topilmadi';
+        cmdList.appendChild(empty);
+      }
     } catch (e) {}
   }
   window.openCmd = () => {
