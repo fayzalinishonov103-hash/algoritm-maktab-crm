@@ -403,6 +403,20 @@ CREATE TABLE IF NOT EXISTS parent_messages (
     UNIQUE KEY uniq_parent_msg (dedupe_key, chat_id),
     INDEX idx_parent_msg_status (status, not_before)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS debt_actions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    result VARCHAR(30) NOT NULL,
+    note VARCHAR(500) DEFAULT '',
+    promise_date DATE NULL,
+    promise_amount DECIMAL(12,2) NULL,
+    next_contact DATE NULL,
+    debt_at_time DECIMAL(12,2) NULL,
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_debt_actions_student (student_id, id),
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 """
 
 
@@ -768,6 +782,20 @@ CREATE TABLE IF NOT EXISTS parent_messages (
     UNIQUE (dedupe_key, chat_id)
 );
 CREATE INDEX IF NOT EXISTS idx_parent_msg_status ON parent_messages (status, not_before);
+CREATE TABLE IF NOT EXISTS debt_actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    note TEXT DEFAULT '',
+    promise_date TEXT NULL,
+    promise_amount REAL NULL,
+    next_contact TEXT NULL,
+    debt_at_time REAL NULL,
+    created_by INTEGER NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_debt_actions_student ON debt_actions (student_id, id);
 """
 
 

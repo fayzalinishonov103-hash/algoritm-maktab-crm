@@ -1,4 +1,5 @@
 import hashlib
+import html
 import io
 import re
 import os
@@ -26,6 +27,7 @@ import finance
 import ledger
 import backup as backup_mod
 import db as db_module
+import debts
 import parent_bot
 import subscription
 import tenants
@@ -359,6 +361,10 @@ def _as_datetime(val):
         return datetime.fromisoformat(str(val).strip())
     except ValueError:
         return None
+
+
+def html_escape(v):
+    return html.escape(str(v or ""))
 
 
 def _upload_dir():
@@ -958,6 +964,8 @@ def student_view(sid):
         all_groups=all_groups,
         installments=installments,
         parent_links=parent_bot.links_for(sid),
+        debt_history=debts.history(sid),
+        debt_results=debts.RESULTS,
         parent_bot_ready=bool(parent_bot.bot_token() and parent_bot.settings().get("telegram_bot_username")),
         parent_link=session.pop("parent_link", None) if session.get("parent_link", {}).get("sid") == sid else None,
     )
@@ -2117,11 +2125,69 @@ def ledger_check():
 def overdue():
     bf_sql, bf_params = branch_filter_sql("s")
     debtors = query(
-        "SELECT s.*, b.name AS branch_name FROM students s LEFT JOIN branches b ON b.id = s.branch_id "
+        "SELECT s.*, b.name AS branch_name, "
+        "(SELECT COUNT(*) FROM parent_links l WHERE l.student_id = s.id AND l.is_active = 1) AS tg_linked "
+        "FROM students s LEFT JOIN branches b ON b.id = s.branch_id "
         "WHERE " + finance.DEBTOR_WHERE + " " + bf_sql + "ORDER BY s.balance ASC",
         bf_params,
     )
-    return render_template("overdue.html", debtors=debtors, summary=finance.debt_summary(own_branch_id()))
+    rows = debts.workspace(list(debtors))
+    tab = request.args.get("tab", "bugun")
+    counts = {
+        "bugun": sum(1 for r in rows if r["today_reason"]),
+        "vada": sum(1 for r in rows if r["promise_status"] == "kutilmoqda"),
+        "buzildi": sum(1 for r in rows if r["promise_status"] == "buzildi"),
+        "hammasi": len(rows),
+    }
+    if tab == "bugun":
+        shown = sorted((r for r in rows if r["today_reason"]), key=lambda r: -r["debt"])
+    elif tab == "vada":
+        shown = sorted((r for r in rows if r["promise_status"] == "kutilmoqda"), key=lambda r: str(r["promise"]["promise_date"]))
+    elif tab == "buzildi":
+        shown = [r for r in rows if r["promise_status"] == "buzildi"]
+    else:
+        tab, shown = "hammasi", rows
+    return render_template(
+        "overdue.html", rows=shown, tab=tab, counts=counts, aging=debts.aging_summary(rows),
+        summary=finance.debt_summary(own_branch_id()), results=debts.RESULTS, today=date.today().isoformat(),
+        bot_ready=bool(parent_bot.bot_token()),
+    )
+
+
+@app.route("/overdue/<int:sid>/action", methods=["POST"])
+@login_required(["admin", "manager", "accountant", "receptionist"])
+def overdue_action(sid):
+    get_student_or_404(sid)
+    f = request.form
+    try:
+        debts.record(sid, f.get("result", ""), note=f.get("note", "").strip(), promise_date=f.get("promise_date"),
+                     promise_amount=(f.get("promise_amount") or "").replace(" ", "") or None,
+                     next_contact=f.get("next_contact"), user_id=session["user"]["id"])
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(request.referrer or url_for("overdue"))
+    log_audit("debt_action", "student", sid, f"{debts.RESULTS.get(f.get('result'), '')}: {f.get('note', '')[:100]}")
+    flash("Natija yozildi.", "success")
+    return redirect(request.referrer or url_for("overdue"))
+
+
+@app.route("/overdue/<int:sid>/remind-parent", methods=["POST"])
+@login_required(["admin", "manager", "accountant", "receptionist"])
+def overdue_remind_parent(sid):
+    s = get_student_or_404(sid)
+    if float(s["balance"] or 0) >= 0:
+        flash("Bu o'quvchida qarz yo'q.", "error")
+        return redirect(request.referrer or url_for("overdue"))
+    text = (f"⏳ {html_escape(school_name())}: <b>{html_escape(s['full_name'])}</b> bo'yicha "
+            f"{money_filter(-float(s['balance']))} so'm qarzdorlik bor. Iltimos, to'lovni amalga oshiring.")
+    n = _notify(parent_bot.enqueue, sid, "debt", f"debt-manual:{sid}:{date.today().isoformat()}", text)
+    if n:
+        parent_bot.flush_soon()
+        debts.record(sid, "boshqa", note="Ota-onaga Telegram orqali eslatma", user_id=session["user"]["id"])
+        flash("Ota-onaga Telegram eslatma yuborildi.", "success")
+    else:
+        flash("Ota-ona Telegram botga ulanmagan.", "error")
+    return redirect(request.referrer or url_for("overdue"))
 
 
 @app.route("/overdue/remind", methods=["POST"])
