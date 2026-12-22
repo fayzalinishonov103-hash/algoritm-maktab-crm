@@ -9,9 +9,13 @@
     <button class="btn primary">📲 Telegramga eslatma yuborish</button>
   </form>
 </div>
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Qarzdorlar</div><div class="val">{{ summary.count }} nafar</div></div>
+  <div class="kpi"><div class="lbl">Jami qarz</div><div class="val" style="color:var(--red);">{{ summary.total | money }} so'm</div></div>
+</div>
 <div class="card">
   <table>
-    <thead><tr><th>Ism Familiya</th><th>Telefon</th><th>Ota-ona</th><th>Filial</th><th>Qarz</th></tr></thead>
+    <thead><tr><th>Ism Familiya</th><th>Telefon</th><th>Ota-ona</th><th>Filial</th><th>Holat</th><th>Qarz</th></tr></thead>
     <tbody>
       {% for d in debtors %}
       <tr>
@@ -19,6 +23,7 @@
         <td>{{ d.phone }}</td>
         <td>{{ d.parent_phone or '—' }}</td>
         <td>{{ d.branch_name or '—' }}</td>
+        <td>{% if d.status == 'active' %}<span class="badge ok">Faol</span>{% else %}<span class="badge warn">Arxivda</span>{% endif %}</td>
         <td><span class="badge bad">{{ d.balance | money }} so'm</span></td>
       </tr>
       {% endfor %}

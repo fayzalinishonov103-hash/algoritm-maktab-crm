@@ -1,20 +1,30 @@
 {% extends "base.html" %}
 {% block title %}{{ teacher.full_name }}{% endblock %}
 {% block content %}
-<div class="head-row"><h1>{{ teacher.full_name }}</h1><a class="btn" href="{{ url_for('teachers') }}">← Orqaga</a></div>
+<div class="head-row">
+  <h1>{{ teacher.full_name }}</h1>
+  <form method="get" style="display:flex;gap:6px;align-items:center;">
+    <input type="month" name="month" value="{{ month }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <button class="btn">Ko'rsatish</button>
+    <a class="btn" href="{{ url_for('teachers', month=month) }}">← Orqaga</a>
+  </form>
+</div>
 
 <div class="grid-4">
-  <div class="kpi"><div class="lbl">Guruhlar jami tushumi</div><div class="val" style="font-size:19px;">{{ total_tuition | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Hisoblangan oylik ({{ teacher.salary_percent }}%)</div><div class="val" style="font-size:19px;color:var(--primary);">{{ monthly_salary | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Jami to'langan</div><div class="val" style="font-size:19px;color:var(--accent);">{{ total_paid | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Farq (qoldiq)</div><div class="val" style="font-size:19px;">{{ (monthly_salary - total_paid) | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">{{ month }}: guruhlar oyligi</div><div class="val" style="font-size:19px;">{{ sal.tuition | money }} so'm</div>
+    <div class="sub">{% if sal.estimated %}Oy hali hisoblanmagan, faol o'quvchilardan taxmin{% else %}Shu oy yozilgan oylik hisoblar (chegirmalar bilan){% endif %}</div></div>
+  <div class="kpi"><div class="lbl">Jami maosh</div><div class="val" style="font-size:19px;color:var(--primary);">{{ sal.total | money }} so'm</div>
+    <div class="sub">Ulush {{ sal.percent|round(1) }}%: {{ sal.share | money }} · Soatbay ({{ sal.lessons }} dars): {{ sal.hourly | money }} · Bonus: {{ sal.bonus | money }}</div></div>
+  <div class="kpi"><div class="lbl">Shu oy uchun to'langan</div><div class="val" style="font-size:19px;color:var(--accent);">{{ sal.paid | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Qoldiq</div><div class="val" style="font-size:19px;">{{ sal.remaining | money }} so'm</div>
+    <div class="sub">Davomat: {{ sal.att_rate }}%{% if sal.bonus %} (bonus berildi){% endif %}</div></div>
 </div>
 
 <div class="grid-2">
   <div class="card">
     <h2>📚 Biriktirilgan guruhlar</h2>
     <table>
-      <thead><tr><th>Guruh</th><th>Kurs</th><th>O'quvchilar</th><th>Oylik tushum</th></tr></thead>
+      <thead><tr><th>Guruh</th><th>Kurs</th><th>O'quvchilar</th><th>{{ month }} oyligi</th></tr></thead>
       <tbody>
         {% for g in groups %}
         <tr>
@@ -33,8 +43,8 @@
     <form method="post" action="{{ url_for('teacher_payout', tid=teacher.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-grid">
-        <div class="fg"><label>Summa *</label><input type="number" name="amount" required min="1000" value="{{ monthly_salary|int if monthly_salary > 0 else '' }}"></div>
-        <div class="fg"><label>Davr (Oy)</label><input name="period_month" value="{{ today_str[:7] }}"></div>
+        <div class="fg"><label>Summa *</label><input type="number" name="amount" required min="1" value="{{ sal.remaining|int if sal.remaining > 0 else '' }}"></div>
+        <div class="fg"><label>Davr (Oy)</label><input type="month" name="period_month" value="{{ month }}"></div>
       </div>
       <div class="fg"><label>Izoh</label><input name="note" placeholder="Oylik ish haqi"></div>
       <button class="btn primary">To'lash</button>

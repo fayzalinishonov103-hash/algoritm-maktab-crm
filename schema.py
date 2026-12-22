@@ -638,6 +638,36 @@ def migrate_schema():
         # Bitta to'lov faqat bir marta qaytarilishi mumkin (NULL qiymatlar cheklanmaydi)
         execute("CREATE UNIQUE INDEX uniq_refund_of ON payments (refund_of)")
 
+    # To'lov formasining bir martalik kaliti: ikki marta bosish ikkita to'lov yozmaydi
+    if not _column_exists("payments", "client_token"):
+        execute("ALTER TABLE payments ADD COLUMN client_token VARCHAR(40) NULL")
+    if not _index_exists("payments", "uniq_payment_token"):
+        execute("CREATE UNIQUE INDEX uniq_payment_token ON payments (client_token)")
+
+    # Kassa: sanalgan naqd, farq va bir kunda bir filial uchun bitta yopish
+    for col, ddl in (
+        ("branch_key", "INTEGER NOT NULL DEFAULT 0"),
+        ("expected_cash", "DECIMAL(12,2) NOT NULL DEFAULT 0"),
+        ("counted_cash", "DECIMAL(12,2) NULL"),
+        ("difference", "DECIMAL(12,2) NOT NULL DEFAULT 0"),
+        ("non_cash_in", "DECIMAL(12,2) NOT NULL DEFAULT 0"),
+    ):
+        if not _column_exists("cash_closings", col):
+            execute(f"ALTER TABLE cash_closings ADD COLUMN {col} {ddl}")
+    if not _index_exists("cash_closings", "uniq_closing_day"):
+        execute("UPDATE cash_closings SET branch_key = COALESCE(branch_id, 0)")
+        # Eski takroriy yopishlardan faqat oxirgisi qoladi: noyob kalit qo'yish uchun
+        dups = query(
+            "SELECT closing_date, branch_key, MAX(id) AS keep_id FROM cash_closings "
+            "GROUP BY closing_date, branch_key HAVING COUNT(*) > 1"
+        )
+        for d in dups:
+            execute(
+                "UPDATE cash_closings SET branch_key = -id WHERE closing_date = %s AND branch_key = %s AND id != %s",
+                (d["closing_date"], d["branch_key"], d["keep_id"]),
+            )
+        execute("CREATE UNIQUE INDEX uniq_closing_day ON cash_closings (closing_date, branch_key)")
+
     _flag_default_passwords()
 
 

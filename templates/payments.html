@@ -57,6 +57,7 @@
       <button type="button" class="modal-close" onclick="document.getElementById('payModal').classList.remove('open')">✕</button>
     </div>
     <form method="post">
+      <input type="hidden" name="form_token" value="{{ new_form_token() }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-grid">
         <div class="fg">

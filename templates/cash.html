@@ -4,28 +4,73 @@
 {% include "_finance_tabs.html" %}
 <div class="head-row">
   <h1>Kunlik kassa</h1>
-  <form method="post" action="{{ url_for('cash_close') }}" style="display:flex;gap:8px;">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input name="note" placeholder="Kassa izohi..." style="padding:7px 10px;border:var(--bd);border-radius:8px;">
-    <button class="btn primary">🔒 Kassani yopish</button>
+  <form method="get" style="display:flex;gap:6px;align-items:center;">
+    <input type="date" name="date" value="{{ day }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    {% if branches %}
+    <select name="branch_id" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+      <option value="">Barcha filiallar</option>
+      {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button class="btn">Ko'rsatish</button>
   </form>
 </div>
+
 <div class="grid-4">
-  <div class="kpi"><div class="lbl">Bugungi kirim</div><div class="val" style="color:var(--accent);">{{ today_in | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Bugungi chiqim</div><div class="val" style="color:var(--red);">{{ today_out | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Sof qoldiq</div><div class="val">{{ net | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Naqd kirim (qaytarishsiz)</div><div class="val" style="color:var(--accent);">{{ rep.cash_net | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Naqd chiqim</div><div class="val" style="color:var(--red);">{{ (rep.expenses + rep.payouts) | money }} so'm</div>
+    <div class="sub">Xarajat: {{ rep.expenses | money }}{% if not branch_id %} · Maosh: {{ rep.payouts | money }}{% endif %}</div></div>
+  <div class="kpi"><div class="lbl">Kassada bo'lishi kerak (naqd)</div><div class="val">{{ rep.expected_cash | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Naqdsiz tushum</div><div class="val">{{ (rep.total_net - rep.cash_net) | money }} so'm</div><div class="sub">Karta, Click, Payme va boshqalar: kassaga kirmaydi</div></div>
 </div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>To'lov usullari bo'yicha</h2>
+    <table>
+      <thead><tr><th>Usul</th><th>Soni</th><th>Kirim</th><th>Qaytarish</th><th>Sof</th></tr></thead>
+      <tbody>
+        {% for m in rep.by_method %}
+        <tr><td><span class="badge">{{ m.method }}</span></td><td>{{ m.cnt }}</td><td>{{ m.income | money }}</td><td>{{ m.refunds | money }}</td><td><strong>{{ m.net | money }} so'm</strong></td></tr>
+        {% else %}
+        <tr><td colspan="5" style="color:var(--muted);">Bu kunda to'lov yo'q</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if branch_id %}<p style="color:var(--muted);font-size:13px;">O'qituvchilar maoshi filialga bog'lanmagan, shuning uchun filial kassasida ko'rsatilmaydi.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Kassani yopish</h2>
+    {% if closed %}
+      <p><span class="badge ok">Bu kun yopilgan</span> Yopilgan kunga yangi xarajat yoki maosh kiritilmaydi.</p>
+    {% elif session.user.role in ['admin', 'manager', 'accountant'] %}
+    <form method="post" action="{{ url_for('cash_close') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="date" value="{{ day }}">
+      <input type="hidden" name="branch_id" value="{{ branch_id or '' }}">
+      <div class="fg"><label>Sanalgan naqd pul (so'm)</label><input type="number" name="counted_cash" step="1" placeholder="{{ rep.expected_cash|int }}"></div>
+      <div class="fg"><label>Izoh</label><input name="note" placeholder="Kassa izohi..."></div>
+      <button class="btn primary">🔒 Kassani yopish</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
 <div class="card">
   <h2>Kassa yopilishlari tarixi</h2>
   <table>
-    <thead><tr><th>Sana</th><th>Kirim</th><th>Chiqim</th><th>Sof</th><th>Yopgan xodim</th><th>Izoh</th></tr></thead>
+    <thead><tr><th>Sana</th><th>Filial</th><th>Naqd kirim</th><th>Naqd chiqim</th><th>Kutilgan</th><th>Sanalgan</th><th>Farq</th><th>Naqdsiz</th><th>Yopgan</th><th>Izoh</th></tr></thead>
     <tbody>
       {% for c in closings %}
       <tr>
         <td>{{ c.closing_date }}</td>
+        <td>{{ c.branch_name or 'Hammasi' }}</td>
         <td>{{ c.total_in | money }}</td>
         <td>{{ c.total_out | money }}</td>
-        <td><strong>{{ c.net_amount | money }} so'm</strong></td>
+        <td>{{ c.expected_cash | money }}</td>
+        <td>{{ c.counted_cash | money if c.counted_cash is not none else '—' }}</td>
+        <td>{% if c.difference and (c.difference|float)|abs >= 1 %}<span class="badge bad">{{ c.difference | money }}</span>{% else %}0{% endif %}</td>
+        <td>{{ c.non_cash_in | money }}</td>
         <td>{{ c.closed_by_name or '—' }}</td>
         <td>{{ c.note }}</td>
       </tr>
