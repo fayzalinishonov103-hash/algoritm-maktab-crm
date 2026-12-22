@@ -1,0 +1,15 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>Sinovga arizalar</h1>
+<div class="card">
+  {% if rows %}
+  <table>
+    <tr><th>Sana</th><th>Markaz</th><th>Ism</th><th>Telefon</th><th>Shahar</th><th>O'quvchi</th><th>Izoh</th></tr>
+    {% for r in rows %}
+    <tr><td class="small">{{ r.created_at|string|truncate(16, True, '') }}</td><td><b>{{ r.center_name }}</b></td><td>{{ r.full_name }}</td>
+      <td><a href="tel:{{ r.phone }}">{{ r.phone }}</a></td><td>{{ r.city }}</td><td>{{ r.students }}</td><td class="small">{{ r.note }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Hali ariza yo'q.</p>{% endif %}
+</div>
+{% endblock %}

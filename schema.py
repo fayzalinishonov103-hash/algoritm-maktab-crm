@@ -417,6 +417,18 @@ CREATE TABLE IF NOT EXISTS debt_actions (
     INDEX idx_debt_actions_student (student_id, id),
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS product_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    center_name VARCHAR(200) NOT NULL,
+    phone VARCHAR(50) NOT NULL,
+    city VARCHAR(100) DEFAULT '',
+    students VARCHAR(30) DEFAULT '',
+    note VARCHAR(1000) DEFAULT '',
+    status VARCHAR(20) NOT NULL DEFAULT 'yangi',
+    ip_address VARCHAR(60) DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 """
 
 
@@ -796,6 +808,18 @@ CREATE TABLE IF NOT EXISTS debt_actions (
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_debt_actions_student ON debt_actions (student_id, id);
+CREATE TABLE IF NOT EXISTS product_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    full_name TEXT NOT NULL,
+    center_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    city TEXT DEFAULT '',
+    students TEXT DEFAULT '',
+    note TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'yangi',
+    ip_address TEXT DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 

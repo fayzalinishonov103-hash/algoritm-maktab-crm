@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sinovga arizalar{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<div class="head-row"><h1>Sinovga arizalar</h1><a class="btn" href="{{ url_for('product_page') }}" target="_blank" rel="noopener">Tanishtiruv sahifasi</a></div>
+<div class="card">
+  {% if rows %}
+  <table>
+    <thead><tr><th>Sana</th><th>Markaz</th><th>Ism</th><th>Telefon</th><th>Shahar</th><th>O'quvchi</th><th>Izoh</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td>{{ r.created_at|string|truncate(16, True, '') }}</td><td><b>{{ r.center_name }}</b></td><td>{{ r.full_name }}</td>
+        <td><a href="tel:{{ r.phone }}">{{ r.phone }}</a></td><td>{{ r.city }}</td><td>{{ r.students }}</td><td>{{ r.note }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p style="margin:0;">Hali ariza yo'q.</p>{% endif %}
+</div>
+{% endblock %}
