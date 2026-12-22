@@ -129,7 +129,7 @@ def _python_mysql_dump(path):
         with conn.cursor() as cur, open(path, "w", encoding="utf-8") as f:
             cur.execute("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             cur.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT")
-            f.write(f"-- Algoritm zaxira nusxasi: {get_db_config()['database']} {datetime.now():%Y-%m-%d %H:%M:%S}\n")
+            f.write(f"-- EduForce zaxira nusxasi: {get_db_config()['database']} {datetime.now():%Y-%m-%d %H:%M:%S}\n")
             f.write("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n")
             cur.execute("SHOW TABLES")
             tables = [list(r.values())[0] for r in cur.fetchall()]
