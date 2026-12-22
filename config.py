@@ -106,7 +106,7 @@ class Config:
     PLATFORM_ADMIN_PASSWORD = os.getenv('PLATFORM_ADMIN_PASSWORD', '')
     # Obuna muddati tugashi va qarzdorlar haqida kunlik xabar shu chatga (markaz xabarlari emas)
     # Mahsulot nomi (tanishtiruv sahifasida, markaz nomidan alohida)
-    PRODUCT_NAME = os.getenv('PRODUCT_NAME', 'Algoritm CRM')
+    PRODUCT_NAME = os.getenv('PRODUCT_NAME', 'EduForce')
     # Mijoz obuna sahifasida ko'radigan to'lov/aloqa ma'lumoti (telefon, Telegram)
     PLATFORM_CONTACT = os.getenv('PLATFORM_CONTACT', '')
     PLATFORM_TELEGRAM_CHAT_ID = os.getenv('PLATFORM_TELEGRAM_CHAT_ID', '')

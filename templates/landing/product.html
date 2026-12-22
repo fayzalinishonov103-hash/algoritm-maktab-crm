@@ -70,7 +70,7 @@
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="logo" href="#"><i>A</i>{{ product }}</a>
+  <a class="logo" href="#"><i>{{ product[:1] }}</i>{{ product }}</a>
   <div class="links"><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#hisob">Hisob daftari</a><a href="#narxlar">Narxlar</a><a href="#savollar">Savollar</a></div>
   {% if login_url %}<a class="btn ghost sm" href="{{ login_url }}">Kirish</a>{% endif %}
   <a class="btn sm" href="#ariza">Bepul sinash</a>
