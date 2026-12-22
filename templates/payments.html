@@ -31,17 +31,22 @@
         <td>{{ p.group_name or '—' }}</td>
         <td>
           <strong>{% if p.is_refund %}-{% endif %}{{ p.amount | money }} so'm</strong>
-          {% if p.is_refund %}<span class="badge bad">Qaytarish</span>{% elif p.refunded %}<span class="badge bad">Qaytarilgan</span>{% endif %}
+          {% if p.is_refund %}<span class="badge bad">Qaytarish</span>{% elif p.refunded|float >= p.amount|float %}<span class="badge bad">Qaytarilgan</span>{% elif p.refunded|float > 0 %}<span class="badge warn">Qisman qaytarilgan: {{ p.refunded | money }}</span>{% endif %}
         </td>
         <td><span class="badge info">{{ p.method }}</span></td>
         <td style="display:flex;gap:5px;">
           <a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">🖨️ Chek</a>
-          {% if not p.is_refund and not p.refunded and session.user.role in ['admin', 'manager', 'accountant'] %}
-          <form method="post" action="{{ url_for('payment_refund') }}" onsubmit="return confirm('To\'lov qaytarilsinmi?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="payment_id" value="{{ p.id }}">
-            <button class="btn sm danger">Qaytarish</button>
-          </form>
+          {% if not p.is_refund and p.refunded|float < p.amount|float and session.user.role in ['admin', 'manager', 'accountant'] %}
+          <details>
+            <summary class="btn sm danger">Qaytarish</summary>
+            <form method="post" action="{{ url_for('payment_refund') }}" onsubmit="return confirm('To\'lov qaytarilsinmi?')" style="display:grid;gap:6px;margin-top:6px;min-width:200px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="payment_id" value="{{ p.id }}">
+              <input type="number" name="amount" min="1" max="{{ (p.amount|float - p.refunded|float)|int }}" value="{{ (p.amount|float - p.refunded|float)|int }}" required>
+              <input name="reason" placeholder="Sabab">
+              <button class="btn sm danger">Qaytarishni tasdiqlash</button>
+            </form>
+          </details>
           {% endif %}
         </td>
       </tr>

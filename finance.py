@@ -67,40 +67,78 @@ def prorate(monthly_fee, discount_pct, month, start_date=None):
 
 # ---------------------------------------------------------------- maosh
 
-def teacher_salary(teacher, month, branch_id=None):
-    """O'qituvchining bir oylik maoshi va qoldig'i.
+SALARY_BASES = {"accrued": "hisoblangan oylikdan", "paid": "haqiqatda tushgan puldan"}
 
-    Asos: shu oy uchun guruhlariga yozilgan oylik hisoblar (chegirma va qisman oy hisobga olingan).
-    Oy hali hisoblanmagan bo'lsa, faol o'quvchilardan taxminiy summa olinadi (estimated=True).
-    Qoldiq faqat shu oy uchun berilgan to'lovlardan chiqadi.
+
+def teacher_salary(teacher, month, branch_id=None):
+    """O'qituvchining bir oylik maoshi va qoldig'i, bitta formula bilan.
+
+    Jami = foiz ulushi + o'quvchi boshiga haq + dars uchun haq + belgilangan oylik
+           + davomat bonusi + qo'shimcha bonuslar - ushlab qolishlar.
+    Foiz asosi o'qituvchi sozlamasiga qarab: shu oy guruhlariga yozilgan oyliklar (hisoblangan)
+    yoki shu oy guruhlari nomidan tushgan to'lovlar (tushgan). Oy yopilgan bo'lsa, yopilgan
+    paytdagi raqamlar qaytadi va keyingi o'zgarishlar ularga ta'sir qilmaydi.
+    Qoldiq: jami - shu oy uchun berilgan maosh va avanslar.
     """
+    import json
+
     tid = teacher["id"]
+    paid = float(query(
+        "SELECT COALESCE(SUM(amount), 0) AS s FROM teacher_payouts WHERE teacher_id = %s AND period_month = %s",
+        (tid, month), one=True,
+    )["s"])
+    advances = float(query(
+        "SELECT COALESCE(SUM(amount), 0) AS s FROM teacher_payouts WHERE teacher_id = %s AND period_month = %s AND kind = 'advance'",
+        (tid, month), one=True,
+    )["s"])
+    closed = None if branch_id else query(
+        "SELECT * FROM salary_closings WHERE teacher_id = %s AND period_month = %s", (tid, month), one=True
+    )
+    if closed:
+        res = json.loads(closed["details"] or "{}")
+        res.update({"paid": paid, "advances": advances, "remaining": float(closed["total"]) - paid,
+                    "closed": True, "closed_at": str(closed["closed_at"])[:16]})
+        return res
+
     pct = float(teacher.get("salary_percent") or 0)
+    base = teacher.get("salary_base") or "accrued"
     first, last = month_bounds(month)
     g_sql, g_p = ("AND g.branch_id = %s ", [branch_id]) if branch_id else ("", [])
 
     charged = query(
-        "SELECT COUNT(*) AS c, COALESCE(SUM(mc.amount), 0) AS s FROM monthly_charges mc "
-        "JOIN study_groups g ON g.id = mc.group_id "
+        "SELECT COUNT(*) AS c, COUNT(DISTINCT mc.student_id) AS students, COALESCE(SUM(mc.amount), 0) AS s "
+        "FROM monthly_charges mc JOIN study_groups g ON g.id = mc.group_id "
         "WHERE g.teacher_id = %s AND mc.charge_type = 'tuition' AND mc.period_month = %s " + g_sql,
         [tid, month] + g_p,
         one=True,
     )
     if charged and int(charged["c"] or 0) > 0:
-        tuition = float(charged["s"] or 0)
+        accrued = float(charged["s"] or 0)
+        students = int(charged["students"] or 0)
         estimated = False
     else:
         rows = query(
-            "SELECT e.monthly_fee, e.discount_percent, s.family_discount_pct FROM enrollments e "
+            "SELECT e.student_id, e.monthly_fee, e.discount_percent, s.family_discount_pct FROM enrollments e "
             "JOIN study_groups g ON g.id = e.group_id JOIN students s ON s.id = e.student_id "
             "WHERE g.teacher_id = %s AND e.status = 'active' AND g.status = 'active' AND s.status = 'active' " + g_sql,
             [tid] + g_p,
         )
-        tuition = float(sum(
+        accrued = float(sum(
             round(float(r["monthly_fee"] or 0) * (1 - effective_discount(r["discount_percent"], r["family_discount_pct"]) / 100))
             for r in rows
         ))
+        students = len({r["student_id"] for r in rows})
         estimated = True
+
+    collected = float(query(
+        "SELECT COALESCE(SUM(CASE WHEN p.is_refund = 0 THEN p.amount ELSE -p.amount END), 0) AS s "
+        "FROM payments p JOIN study_groups g ON g.id = p.group_id "
+        "WHERE g.teacher_id = %s AND p.payment_date BETWEEN %s AND %s " + g_sql,
+        [tid, first.isoformat(), last.isoformat()] + g_p, one=True,
+    )["s"])
+    tuition = collected if base == "paid" else accrued
+    if base == "paid":
+        estimated = False
 
     att = query(
         "SELECT COUNT(DISTINCT CONCAT(a.group_id, '-', a.lesson_date)) AS lessons, "
@@ -114,27 +152,58 @@ def teacher_salary(teacher, month, branch_id=None):
     att_rate = float(att["rate"] or 0) if int(att["marks"] or 0) else 0.0
 
     share = round(tuition * pct / 100)
+    per_student = round(float(teacher.get("per_student_rate") or 0) * students)
     hourly = round(float(teacher.get("hourly_rate") or 0) * lessons)
-    bonus = round(share * KPI_BONUS_PCT / 100) if (lessons > 0 and att_rate >= KPI_ATTENDANCE_MIN) else 0
-    total = share + hourly + bonus
-    paid = float(query(
-        "SELECT COALESCE(SUM(amount), 0) AS s FROM teacher_payouts WHERE teacher_id = %s AND period_month = %s",
-        (tid, month), one=True,
-    )["s"])
+    fixed = 0 if branch_id else round(float(teacher.get("fixed_salary") or 0))
+    kpi_on = int(teacher.get("kpi_bonus", 1) if teacher.get("kpi_bonus") is not None else 1)
+    bonus = round(share * KPI_BONUS_PCT / 100) if (kpi_on and lessons > 0 and att_rate >= KPI_ATTENDANCE_MIN) else 0
+    adj = [] if branch_id else query(
+        "SELECT * FROM salary_adjustments WHERE teacher_id = %s AND period_month = %s ORDER BY id", (tid, month)
+    )
+    extra = sum(float(a["amount"]) for a in adj if a["kind"] == "bonus")
+    deductions = sum(float(a["amount"]) for a in adj if a["kind"] == "deduction")
+    total = share + per_student + hourly + fixed + bonus + extra - deductions
     return {
         "month": month,
+        "base": base,
         "tuition": tuition,
+        "accrued": accrued,
+        "collected": collected,
         "estimated": estimated,
         "percent": pct,
         "share": share,
+        "students": students,
+        "per_student": per_student,
         "lessons": lessons,
         "hourly": hourly,
+        "fixed": fixed,
         "att_rate": round(att_rate, 1),
         "bonus": bonus,
+        "extra": extra,
+        "deductions": deductions,
+        "adjustments": [dict(a, amount=float(a["amount"]), created_at=str(a["created_at"])[:16]) for a in adj],
         "total": total,
         "paid": paid,
+        "advances": advances,
         "remaining": total - paid,
+        "closed": False,
     }
+
+
+def close_salary_month(teacher, month, user_id):
+    """Oyni yopadi: shu paytdagi hisob saqlanadi va keyin o'zgarmaydi."""
+    import json
+
+    from db import execute
+    sal = teacher_salary(teacher, month)
+    if sal.get("closed"):
+        return False
+    snap = {k: v for k, v in sal.items() if k not in ("paid", "advances", "remaining", "closed")}
+    execute(
+        "INSERT INTO salary_closings (teacher_id, period_month, total, details, closed_by) VALUES (%s, %s, %s, %s, %s)",
+        (teacher["id"], month, sal["total"], json.dumps(snap, ensure_ascii=False, default=str), user_id),
+    )
+    return True
 
 
 # ---------------------------------------------------------------- kassa
@@ -168,7 +237,7 @@ def cash_report(day, branch_id=None):
     payouts = 0.0
     if not branch_id:
         payouts = float(query(
-            "SELECT COALESCE(SUM(amount), 0) AS s FROM teacher_payouts WHERE payout_date = %s", (d,), one=True
+            "SELECT COALESCE(SUM(amount), 0) AS s FROM teacher_payouts WHERE payout_date = %s AND method = 'naqd'", (d,), one=True
         )["s"])
     cash = next((r for r in by_method if r["method"] == "naqd"), None)
     cash_net = cash["net"] if cash else 0.0

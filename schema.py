@@ -339,6 +339,31 @@ CREATE TABLE IF NOT EXISTS enrollment_events (
     KEY idx_enr_events (enrollment_id, event_date),
     FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS salary_adjustments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    teacher_id INT NOT NULL,
+    period_month VARCHAR(7) NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    reason VARCHAR(255) DEFAULT '',
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_sal_adj (teacher_id, period_month),
+    FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS salary_closings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    teacher_id INT NOT NULL,
+    period_month VARCHAR(7) NOT NULL,
+    total DECIMAL(12,2) NOT NULL,
+    details TEXT,
+    closed_by INT NULL,
+    closed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_salary_close (teacher_id, period_month),
+    FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 """
 
 
@@ -644,6 +669,29 @@ CREATE TABLE IF NOT EXISTS enrollment_events (
     FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_enr_events ON enrollment_events (enrollment_id, event_date);
+CREATE TABLE IF NOT EXISTS salary_adjustments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    period_month TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    amount REAL NOT NULL,
+    reason TEXT DEFAULT '',
+    created_by INTEGER NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_sal_adj ON salary_adjustments (teacher_id, period_month);
+CREATE TABLE IF NOT EXISTS salary_closings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    period_month TEXT NOT NULL,
+    total REAL NOT NULL,
+    details TEXT,
+    closed_by INTEGER NULL,
+    closed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (teacher_id, period_month),
+    FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
+);
 """
 
 
@@ -698,9 +746,24 @@ def migrate_schema():
     if not _column_exists("payments", "refund_of"):
         execute("ALTER TABLE payments ADD COLUMN refund_of INTEGER NULL")
         _backfill_refund_links()
-    if not _index_exists("payments", "uniq_refund_of"):
-        # Bitta to'lov faqat bir marta qaytarilishi mumkin (NULL qiymatlar cheklanmaydi)
-        execute("CREATE UNIQUE INDEX uniq_refund_of ON payments (refund_of)")
+    # Qisman qaytarish: bitta to'lov bir necha marta (jami to'lovdan oshmagan holda) qaytarilishi mumkin.
+    # Eski noyob indeks o'rniga oddiy indeks; jami summa tranzaksiya ichida tekshiriladi.
+    if _index_exists("payments", "uniq_refund_of"):
+        execute("DROP INDEX uniq_refund_of" + ("" if is_sqlite() else " ON payments"))
+    if not _index_exists("payments", "idx_refund_of"):
+        execute("CREATE INDEX idx_refund_of ON payments (refund_of)")
+
+    # Maosh formulasi sozlamalari va to'lov turi (maosh / avans)
+    for tbl, col, ddl in (
+        ("teachers", "salary_base", "VARCHAR(10) NOT NULL DEFAULT 'accrued'"),
+        ("teachers", "per_student_rate", "DECIMAL(12,2) NOT NULL DEFAULT 0"),
+        ("teachers", "fixed_salary", "DECIMAL(12,2) NOT NULL DEFAULT 0"),
+        ("teachers", "kpi_bonus", "INTEGER NOT NULL DEFAULT 1"),
+        ("teacher_payouts", "kind", "VARCHAR(10) NOT NULL DEFAULT 'salary'"),
+        ("teacher_payouts", "method", "VARCHAR(20) NOT NULL DEFAULT 'naqd'"),
+    ):
+        if not _column_exists(tbl, col):
+            execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
 
     # Guruhdan chiqqan sana: oylik shu kungacha hisoblanadi
     if not _column_exists("enrollments", "left_at"):
