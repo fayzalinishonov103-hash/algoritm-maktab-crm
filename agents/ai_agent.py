@@ -7,6 +7,18 @@ except ImportError:
 from config import config
 
 
+def _school():
+    """Markaz nomi: admin sozlamasidagi nom, bo'lmasa .env dagi SCHOOL_NAME."""
+    try:
+        from db import query
+        row = query("SELECT `value` FROM settings WHERE `key` = 'school_name'", one=True)
+        if row and row["value"]:
+            return row["value"]
+    except Exception:
+        pass
+    return config.SCHOOL_NAME
+
+
 def _post_json(url: str, payload: dict, headers: dict | None = None, timeout: int = 15):
     if requests is not None:
         r = requests.post(url, headers=headers or {}, json=payload, timeout=timeout)
@@ -99,7 +111,7 @@ def analyze_lead(lead: dict) -> dict:
     llm_reply = _call_llm(
         f"Lid: {lead.get('full_name')}, manba: {src}, holat: {lead.get('status')}, izoh: {lead.get('note')}. "
         "Qisqacha 1-2 gapda tavsiya bering (o'zbek tilida).",
-        "Siz Algoritm Maktabi savdo menejeri yordamchisisiz."
+        f"Siz {_school()} savdo menejeri yordamchisisiz."
     )
     if llm_reply:
         advice = llm_reply
@@ -110,7 +122,7 @@ def analyze_lead(lead: dict) -> dict:
 def generate_daily_summary(stats: dict) -> str:
     """Generate an Uzbek summary for the dashboard or Telegram."""
     fallback = (
-        f"Algoritm Maktabi bugungi xulosasi:\n"
+        f"{_school()} bugungi xulosasi:\n"
         f"- Faol o'quvchilar: {stats.get('students_count', 0)} nafar\n"
         f"- Faol guruhlar: {stats.get('groups_count', 0)} ta\n"
         f"- Bugungi tushum: {stats.get('today_income', 0):,.0f} so'm\n"
@@ -119,7 +131,7 @@ def generate_daily_summary(stats: dict) -> str:
     )
     llm_reply = _call_llm(
         f"Quyidagi statistika asosida 3-4 gaplik qisqa tahlil va tavsiya yozing:\n{json.dumps(stats, default=str)}",
-        "Siz Algoritm Maktabi boshqaruv tahlilchisisiz. O'zbek tilida aniq va lo'nda javob bering."
+        f"Siz {_school()} boshqaruv tahlilchisisiz. O'zbek tilida aniq va lo'nda javob bering."
     )
     return llm_reply or fallback
 
@@ -144,7 +156,7 @@ def send_telegram_message(text: str, chat_id: str | None = None) -> tuple[bool, 
 
 
 def answer_school_question(question: str, ctx: dict) -> str:
-    """Answer live operational questions about Algoritm Maktabi using DB context."""
+    """Answer live operational questions about the school using DB context."""
     q = (question or "").lower().strip()
     if not q:
         return "Savolingizni yozing — masalan: 'Bugun nechta dars bor?', 'Kimlar qarz?', 'Oylik foyda qancha?'"
@@ -154,7 +166,7 @@ def answer_school_question(question: str, ctx: dict) -> str:
         f"Maktabning joriy ma'lumotlari:\n{json.dumps(ctx, ensure_ascii=False, default=str)}\n\n"
         f"Foydalanuvchi savoli: {question}\n"
         "Faqat berilgan raqamlar asosida o'zbek tilida qisqa, aniq va foydali javob bering.",
-        "Siz Algoritm Maktabi CRM tizimining ichki AI yordamchisisiz."
+        f"Siz {_school()} CRM tizimining ichki AI yordamchisisiz."
     )
     if llm_reply:
         return llm_reply
@@ -188,7 +200,7 @@ def answer_school_question(question: str, ctx: dict) -> str:
             d = debtors[0]
             return (
                 f"✉️ Ota-onaga yuborish uchun tayyor xabar:\n"
-                f"\"Assalomu alaykum! Algoritm Maktabi ma'muriyatidan eslatma: {d['full_name']}ning kurs to'lovi bo'yicha "
+                f"\"Assalomu alaykum! {_school()} ma'muriyatidan eslatma: {d['full_name']}ning kurs to'lovi bo'yicha "
                 f"{abs(float(d['balance'])):,.0f} so'm qarzdorligi mavjud. Iltimos, o'z vaqtida to'lov qilishingizni so'raymiz.\""
             )
         return "✅ Hozirda qarzdorlik bo'yicha eslatma yuborishga ehtiyoj yo'q."

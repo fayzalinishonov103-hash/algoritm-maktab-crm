@@ -197,6 +197,22 @@ def initials_filter(name):
     return "".join(p[0].upper() for p in parts[:2]) or "A"
 
 
+def school_name():
+    """Markaz nomi: admin sozlamasi, bo'lmasa .env dagi SCHOOL_NAME (boshqa markazga sotishda kod o'zgarmaydi)."""
+    try:
+        row = query("SELECT `value` FROM settings WHERE `key` = 'school_name'", one=True)
+        if row and row["value"]:
+            return row["value"]
+    except Exception:
+        pass
+    return config.SCHOOL_NAME
+
+
+def new_receipt_no(refund=False):
+    kind = "REF" if refund else config.RECEIPT_PREFIX
+    return f"{kind}-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
+
+
 @app.context_processor
 def inject_globals():
     site = {
@@ -204,7 +220,7 @@ def inject_globals():
         "school_subtitle": config.SCHOOL_SUBTITLE,
         "school_phone": config.SCHOOL_PHONE,
         "school_address": config.SCHOOL_ADDRESS,
-        "footer_text": "Algoritm Maktabi CRM & AI Tizimi",
+        "footer_text": f"{config.SCHOOL_NAME} CRM",
     }
     try:
         rows = query("SELECT `key`, `value` FROM settings")
@@ -792,7 +808,7 @@ def installment_pay(iid):
     uid = session["user"]["id"]
 
     def _pay(cur):
-        receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
+        receipt_no = new_receipt_no()
         cur.execute(
             "INSERT INTO payments (student_id, amount, method, payment_date, receipt_no, note, created_by, client_token) "
             "VALUES (%s, %s, %s, CURDATE(), %s, %s, %s, %s)",
@@ -1308,7 +1324,7 @@ def attendance_notify_absent():
     if not absentees:
         flash("Bu sanada darsga kelmaganlar yo'q.", "success")
         return redirect(url_for("attendance_center", date=target_date))
-    lines = [f"<b>Algoritm Maktabi — {target_date} darsga kelmaganlar:</b>"]
+    lines = [f"<b>{school_name()} — {target_date} darsga kelmaganlar:</b>"]
     for a in absentees[:25]:
         lines.append(f"• {a['full_name']} ({a['group_name']}) — Ota-ona: {a['parent_phone'] or '—'}")
     ok, msg = send_telegram_message("\n".join(lines))
@@ -1508,7 +1524,7 @@ def payments():
         token = (request.form.get("form_token") or "").strip()[:40] or None
 
         def _do_pay(cur):
-            receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
+            receipt_no = new_receipt_no()
             cur.execute(
                 "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, created_by, client_token) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -1670,7 +1686,7 @@ def receipt(pid):
     if not p:
         abort(404)
     get_student_or_404(p["student_id"])
-    qr_data = f"ALGORITM MAKTABI | Chek: {p['receipt_no']} | O'quvchi: {p['student_name']} | Summa: {p['amount']} so'm"
+    qr_data = f"{school_name().upper()} | Chek: {p['receipt_no']} | O'quvchi: {p['student_name']} | Summa: {p['amount']} so'm"
     img = qrcode.make(qr_data, image_factory=qrcode.image.svg.SvgPathImage)
     buf = io.BytesIO()
     img.save(buf)
@@ -1715,7 +1731,7 @@ def payment_refund():
         amt = left if amount is None else round(min(amount, left), 2)
         if left <= 0 or amt <= 0:
             raise _NothingLeft()
-        receipt_no = f"REF-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
+        receipt_no = new_receipt_no(refund=True)
         note = f"Qaytarish (#{p['receipt_no']})" + (f": {reason}" if reason else "")
         cur.execute(
             "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, is_refund, refund_of, created_by) "
@@ -1863,7 +1879,7 @@ def overdue_remind():
     if not debtors:
         flash("Qarzdorlar mavjud emas.", "success")
         return redirect(url_for("overdue"))
-    lines = ["<b>Algoritm Maktabi — Qarzdorlar eslatmasi:</b>"]
+    lines = [f"<b>{school_name()} — Qarzdorlar eslatmasi:</b>"]
     for d in debtors[:20]:
         lines.append(f"• {d['full_name']} ({d['phone']}): {abs(float(d['balance'])):,.0f} so'm")
     ok, msg = send_telegram_message("\n".join(lines))

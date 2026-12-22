@@ -836,7 +836,7 @@ def _flag_default_passwords():
 
 
 def seed_initial_data():
-    """Seed Algoritm Maktabi initial data if database is empty."""
+    """Seed demo data if database is empty."""
     existing = query("SELECT COUNT(*) AS c FROM users", one=True)
     if existing and existing["c"] > 0:
         return
@@ -1013,7 +1013,7 @@ def seed_initial_data():
         ("school_subtitle", "Zamonaviy Ta'lim Markazi"),
         ("school_phone", "+998 71 200 00 00"),
         ("school_address", "Toshkent sh., Yunusobod tumani"),
-        ("footer_text", "Algoritm Maktabi CRM & AI Tizimi"),
+        ("footer_text", f"{config.SCHOOL_NAME} CRM"),
     ]
     for k, v in default_settings:
         execute("INSERT IGNORE INTO settings (`key`, `value`) VALUES (%s, %s)", (k, v))
@@ -1021,5 +1021,5 @@ def seed_initial_data():
     # 12. Notification
     execute(
         "INSERT INTO notifications (user_id, title, message, link) VALUES (NULL, %s, %s, %s)",
-        ("Algoritm Maktabi ishga tushdi!", "Tizim muvaffaqiyatli sozlandi va boshlang'ich ma'lumotlar yuklandi.", "/")
+        (f"{config.SCHOOL_NAME} tizimi ishga tushdi!", "Tizim muvaffaqiyatli sozlandi va boshlang'ich ma'lumotlar yuklandi.", "/")
     )
