@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internet yo'q — {{ name }}</title>
+<style>body{font-family:system-ui,sans-serif;background:#f6f7fb;color:#0f1b33;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:20px}
+.c{background:#fff;border-radius:18px;padding:32px;max-width:380px;box-shadow:0 10px 40px -20px rgba(0,0,0,.25)}button{margin-top:14px;padding:12px 22px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font:inherit;font-weight:600}</style>
+</head><body><div class="c"><div style="font-size:42px;">📡</div><h2>Internet aloqasi yo'q</h2>
+<p>{{ name }} tizimi ma'lumotlarni xavfsizlik uchun telefonda saqlamaydi. Internet qaytgach, sahifani yangilang.</p>
+<button id="r">Qayta urinish</button></div>
+<script>document.getElementById('r').addEventListener('click', () => location.reload());</script></body></html>

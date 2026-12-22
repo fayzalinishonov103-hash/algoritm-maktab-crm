@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Guruhlar foydasi va kassa — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_finance_tabs.html" %}
+<div class="head-row">
+  <h1>Kassadagi pul necha kunga yetadi</h1>
+</div>
+<div class="grid-4">
+  <div class="kpi">
+    <div class="lbl">Hozirgi pul qoldig'i</div>
+    {% if rw.balance is none %}
+    <div class="val" style="color:var(--muted);">kiritilmagan</div>
+    <div class="sub">Pastda hozirgi qoldiqni bir marta kiriting</div>
+    {% else %}
+    <div class="val" style="color:{{ 'var(--red)' if rw.balance < 0 else 'var(--primary)' }};">{{ rw.balance | money }} so'm</div>
+    <div class="sub">{{ rw.opening_date }} dagi {{ rw.opening | money }} + keyingi tushum − chiqimlar</div>
+    {% endif %}
+  </div>
+  <div class="kpi">
+    <div class="lbl">Oylik chiqim (o'rtacha)</div>
+    <div class="val" style="color:var(--red);">{{ rw.monthly_out | money }} so'm</div>
+    <div class="sub">Oxirgi {{ rw.window_days }} kun: xarajat + ustozlarga to'lov</div>
+  </div>
+  <div class="kpi">
+    <div class="lbl">Tushum to'xtasa, pul yetadi</div>
+    <div class="val" style="color:{{ {'bad': 'var(--red)', 'warn': 'var(--warn)'}.get(rw.status, 'var(--accent)') }};">
+      {% if rw.balance is none %}—{% elif rw.runway_days is none %}chiqim yo'q{% else %}{{ rw.runway_days }} kun{% endif %}</div>
+    <div class="sub">{% if rw.runway_date %}taxminan {{ rw.runway_date }} gacha{% endif %}</div>
+  </div>
+  <div class="kpi">
+    <div class="lbl">Oyiga sof oqim</div>
+    <div class="val" style="color:{{ 'var(--red)' if rw.monthly_net < 0 else 'var(--accent)' }};">{{ '+' if rw.monthly_net >= 0 }}{{ rw.monthly_net | money }} so'm</div>
+    <div class="sub">Bu oy hali kelishi kerak: {{ rw.expected_this_month | money }} · Umumiy qarz: {{ rw.debt_total | money }}</div>
+  </div>
+</div>
+<details class="card" {{ 'open' if not rw.has_opening }}>
+  <summary style="cursor:pointer;font-weight:700;">Hozir kassada va hisob raqamda qancha pul borligini kiriting</summary>
+  <form method="post" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fg" style="margin:0;"><label>Jami pul (naqd + karta + hisob)</label><input name="balance" inputmode="numeric" required placeholder="masalan 25 000 000"></div>
+    <div class="fg" style="margin:0;"><label>Sana (kun oxiri holatida)</label><input type="date" name="date" value="{{ today }}"></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+  <p style="font-size:12px;opacity:.7;margin-bottom:0;">Shu sanadan keyingi hamma to'lovlar qo'shiladi, xarajat va maoshlar ayiriladi. Haqiqiy qoldiq bilan farq chiqsa, qayta kiriting.</p>
+</details>
+
+<div class="head-row" style="margin-top:22px;">
+  <h1>Har bir guruh qancha foyda keltiradi</h1>
+  <form method="get" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+    <input type="month" name="month" value="{{ month }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <select name="branch_id" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+      <option value="">Barcha filiallar</option>
+      {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.name }}</option>{% endfor %}
+    </select>
+    <button class="btn">Ko'rsatish</button>
+  </form>
+</div>
+<style>.gp-table td:nth-child(n+3):nth-child(-n+5){white-space:nowrap;}</style>
+{% set t = gp.totals %}
+{% if gp.rows %}
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Guruhlar daromadi</div><div class="val">{{ t.revenue | money }} so'm</div><div class="sub">Shu oy tushgan: {{ t.collected | money }}</div></div>
+  <div class="kpi"><div class="lbl">Ustozlar + umumiy xarajat</div><div class="val" style="color:var(--red);">{{ t.cost | money }} so'm</div><div class="sub">Ustoz {{ t.teacher_cost | money }} · umumiy {{ t.overhead | money }}</div></div>
+  <div class="kpi"><div class="lbl">Guruhlar foydasi</div><div class="val" style="color:{{ 'var(--red)' if t.profit < 0 else 'var(--primary)' }};">{{ t.profit | money }} so'm</div><div class="sub">Rentabellik {{ t.margin }}%</div></div>
+  <div class="kpi"><div class="lbl">Zarar keltirayotgan guruh</div><div class="val" style="color:{{ 'var(--red)' if t.losing else 'var(--accent)' }};">{{ t.losing }} ta</div><div class="sub">Ro'yxat zarardan foydaga qarab</div></div>
+</div>
+<div class="card" style="overflow-x:auto;">
+  <table class="gp-table">
+    <thead><tr><th>Guruh</th><th>O'quvchi</th><th>Daromad</th><th>Ustoz</th><th>Umumiy xarajat</th><th>Foyda</th><th>Zararsizlik</th></tr></thead>
+    <tbody>
+    {% for r in gp.rows %}
+      <tr>
+        <td><a href="{{ url_for('group_view', gid=r.id) }}"><b>{{ r.name }}</b></a><br><small>{{ r.teacher_name or 'ustoz yo\'q' }}{% if r.branch_name %} · {{ r.branch_name }}{% endif %}</small></td>
+        <td>{{ r.students }}{% if r.max_students %} / {{ r.max_students }}<br><small>{{ r.fill }}% to'la</small>{% endif %}</td>
+        <td>{{ r.revenue | money }}{% if r.estimated %}<br><small title="Oy hali hisoblanmagan">taxmin</small>{% endif %}</td>
+        <td>{{ r.teacher_cost | money }}</td>
+        <td>{{ r.overhead | money }}</td>
+        <td><span class="badge {{ 'bad' if r.profit < 0 else ('warn' if r.margin < 20 else 'ok') }}">{{ r.profit | money }}</span><br><small>{{ r.margin }}% · o'quvchi boshiga {{ r.per_student_profit | money }}</small></td>
+        <td>{% if r.breakeven %}{{ r.breakeven }} o'quvchi{% if r.breakeven > r.students %}<br><small style="color:var(--red);">yana {{ r.breakeven - r.students }} kerak</small>{% endif %}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p style="font-size:12px;opacity:.7;">Daromad: shu oy guruhga yozilgan o'qish haqi. Ustoz xarajati: ustozning shu oydagi maoshi uning guruhlariga bo'lingan (foiz guruh daromadidan, dars haqi guruh darslaridan). Umumiy xarajat (ijara, reklama va boshqalar) guruhlarga o'quvchilar soniga qarab bo'lingan. Zararsizlik: guruh zarar qilmasligi uchun kerakli o'quvchilar soni.</p>
+{% else %}
+<div class="card"><p style="margin:0;">Bu oy uchun faol guruhlar yo'q.</p></div>
+{% endif %}
+{% endblock %}

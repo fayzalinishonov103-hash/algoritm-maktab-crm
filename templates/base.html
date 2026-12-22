@@ -12,6 +12,17 @@
       document.documentElement.setAttribute('data-theme', 'dark');
     }
   </script>
+{% include "_pwa_head.html" %}
+  <script>
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); window._installPrompt = e;
+      document.querySelectorAll('[data-install-app]').forEach((b) => { b.hidden = false; });
+    });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-install-app]');
+      if (b && window._installPrompt) { window._installPrompt.prompt(); window._installPrompt = null; b.hidden = true; }
+    });
+  </script>
 </head>
 <body class="{{ 'is-login' if not session.user else 'is-app' }}">
 {% set ep = request.endpoint or '' %}
@@ -40,7 +51,7 @@
         <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}"><span class="nav-ico">🗓️</span>Soatbay jadval</a>
 
         <div class="msec">Boshqaruv</div>
-        <a class="{{ 'on' if ep in ['payments', 'receipt', 'overdue', 'cash', 'expenses', 'profit'] }}" href="{{ url_for('payments') }}"><span class="nav-ico">💎</span>Moliya va Kassa</a>
+        <a class="{{ 'on' if ep in ['payments', 'receipt', 'overdue', 'cash', 'expenses', 'profit', 'finance_insights', 'month_close'] }}" href="{{ url_for('payments') }}"><span class="nav-ico">💎</span>Moliya va Kassa</a>
         <a class="{{ 'on' if ep.startswith('teacher') or ep.startswith('course') }}" href="{{ url_for('teachers') }}"><span class="nav-ico">✨</span>Ustozlar va Kurslar</a>
         <a class="{{ 'on' if ep.startswith('lead') }}" href="{{ url_for('leads') }}"><span class="nav-ico">🎯</span>Lidlar (CRM)</a>
         <a class="{{ 'on' if ep == 'tasks_page' }}" href="{{ url_for('tasks_page') }}"><span class="nav-ico">📌</span>Vazifalar</a>

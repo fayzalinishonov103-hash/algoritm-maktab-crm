@@ -8,6 +8,8 @@
   {% endif %}
   {% if session.user.role in ['admin', 'accountant'] %}
   <a class="{{ 'on' if ep == 'profit' }}" href="{{ url_for('profit') }}">📈 Foyda hisoboti</a>
+  <a class="{{ 'on' if ep == 'finance_insights' }}" href="{{ url_for('finance_insights') }}">🧮 Guruhlar foydasi va kassa</a>
+  <a class="{{ 'on' if ep == 'month_close' }}" href="{{ url_for('month_close') }}">🔒 Oyni yopish</a>
   {% endif %}
   {% if session.user.role in ['admin', 'accountant'] %}
   <a class="{{ 'on' if ep == 'ledger_check' }}" href="{{ url_for('ledger_check') }}">📒 Balans tekshiruvi</a>

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Oyni yopish — {{ site.school_name }}{% endblock %}
+{% block content %}
+{% include "_finance_tabs.html" %}
+<div class="head-row">
+  <h1>Oyni yopish</h1>
+  <form method="get" style="display:flex;gap:6px;align-items:center;">
+    <input type="month" name="month" value="{{ month }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <button class="btn">Tanlash</button>
+  </form>
+</div>
+{% if closed %}
+<div class="card">
+  <p style="margin-top:0;"><span class="badge ok">🔒 {{ month }} yopilgan</span> Bu oyga to'lov, xarajat, maosh va oylik hisob kiritib yoki o'chirib bo'lmaydi.</p>
+  {% if session.user.role == 'admin' %}
+  <form method="post" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="action" value="reopen">
+    <div class="fg" style="margin:0;flex:1;min-width:220px;"><label>Qayta ochish sababi (jurnalga yoziladi)</label><input name="reason" required minlength="5"></div>
+    <button class="btn">Qayta ochish</button>
+  </form>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  <h2 style="margin-top:0;">{{ month }}: yopishdan oldin tekshiruv</h2>
+  {% for lvl, text in checks %}<div style="margin:6px 0;"><span class="badge {{ lvl }}">{{ {'ok': '✓', 'warn': '!', 'bad': '✕'}[lvl] }}</span> {{ text }}</div>{% endfor %}
+  {% if preview %}
+  <div class="grid-4" style="margin-top:14px;">
+    <div class="kpi"><div class="lbl">Tushum</div><div class="val">{{ preview.income | money }}</div><div class="sub">Hisoblangan: {{ preview.accrued | money }}</div></div>
+    <div class="kpi"><div class="lbl">Xarajat + maosh</div><div class="val" style="color:var(--red);">{{ (preview.expenses + preview.payouts) | money }}</div></div>
+    <div class="kpi"><div class="lbl">Sof foyda</div><div class="val" style="color:var(--primary);">{{ preview.net | money }}</div><div class="sub">{{ preview.margin_pct }}%</div></div>
+    <div class="kpi"><div class="lbl">Qarz (hozir)</div><div class="val">{{ preview.debt_total | money }}</div><div class="sub">{{ preview.debtors }} nafar</div></div>
+  </div>
+  {% endif %}
+  <form method="post" onsubmit="return confirm('{{ month }} oyini yopasizmi? Ustozlar maoshi ham yopiladi.');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <button class="btn primary" {{ 'disabled' if checks and checks[0][0] == 'bad' and 'tugamagan' in checks[0][1] }}>🔒 {{ month }} oyini yopish</button>
+  </form>
+</div>
+{% endif %}
+{% if closings %}
+<div class="card">
+  <h2 style="margin-top:0;">Yopilgan oylar</h2>
+  <table>
+    <thead><tr><th>Oy</th><th>Tushum</th><th>Xarajat + maosh</th><th>Sof foyda</th><th>Qarz</th><th>Faol o'quvchi</th><th>Kim yopdi</th></tr></thead>
+    <tbody>
+    {% for c in closings %}{% set d = c.data %}
+      <tr>
+        <td><a href="{{ url_for('month_close', month=c.period_month) }}"><b>{{ c.period_month }}</b></a></td>
+        <td>{{ d.income | money }}</td>
+        <td>{{ ((d.expenses or 0) + (d.payouts or 0)) | money }}</td>
+        <td>{{ d.net | money }} <small>({{ d.margin_pct }}%)</small></td>
+        <td>{{ d.debt_total | money }}</td>
+        <td>{{ d.active_students }}</td>
+        <td><small>{{ c.closed_by_name or '' }}<br>{{ c.closed_at | string | truncate(16, True, '') }}</small></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
