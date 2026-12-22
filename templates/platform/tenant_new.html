@@ -1,0 +1,31 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>Yangi markaz</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row">
+    <div class="fg"><label>Markaz nomi</label><input name="name" required value="{{ form.get('name','') }}"></div>
+    <div class="fg"><label>Manzil (lotin kichik harf, raqam, chiziqcha)</label>
+      <input name="slug" required pattern="[a-z][a-z0-9-]{1,28}[a-z0-9]" value="{{ form.get('slug','') }}" placeholder="markaz1"></div>
+  </div>
+  <div class="row">
+    <div class="fg"><label>Tarif</label><select name="plan_code">
+      {% for p in plans %}<option value="{{ p.code }}" {{ 'selected' if form.get('plan_code') == p.code }}>{{ p.name }} — {{ p.price_month|money }} so'm{% if p.max_students %}, {{ p.max_students }} o'quvchigacha{% endif %}</option>{% endfor %}
+    </select></div>
+    <div class="fg"><label>Bepul sinov, kun</label><input name="trial_days" type="number" min="0" max="120" value="{{ form.get('trial_days', trial_days) }}"></div>
+  </div>
+  <div class="row">
+    <div class="fg"><label>Direktor ism-familiyasi</label><input name="admin_full_name" value="{{ form.get('admin_full_name','') }}"></div>
+    <div class="fg"><label>Direktor logini</label><input name="admin_username" value="{{ form.get('admin_username','direktor') }}"></div>
+  </div>
+  <div class="row">
+    <div class="fg"><label>Aloqa uchun shaxs</label><input name="contact_name" value="{{ form.get('contact_name','') }}"></div>
+    <div class="fg"><label>Telefon</label><input name="contact_phone" value="{{ form.get('contact_phone','') }}"></div>
+  </div>
+  <div class="fg"><label>Izoh (faqat sizga ko'rinadi)</label><textarea name="notes" rows="2">{{ form.get('notes','') }}</textarea></div>
+  <div class="fg"><label style="display:flex;gap:8px;align-items:center;color:inherit;font-size:14px;">
+    <input type="checkbox" name="demo" value="1" style="width:auto;" {{ 'checked' if form.get('demo') }}> Namunaviy ma'lumot bilan (taqdimot uchun)</label></div>
+  <button class="btn" type="submit">Markazni ochish</button>
+  <p class="small muted">Alohida baza yaratiladi. Direktor paroli keyingi sahifada bir marta ko'rsatiladi.</p>
+</form>
+{% endblock %}

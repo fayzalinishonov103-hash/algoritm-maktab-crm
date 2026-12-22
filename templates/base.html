@@ -48,7 +48,7 @@
 
         {% if role == 'admin' %}
         <div class="msec">Tizim</div>
-        <a class="{{ 'on' if ep in ['settings_page', 'branches_page', 'users', 'audit', 'backup'] }}" href="{{ url_for('settings_page') }}"><span class="nav-ico">🛡️</span>Sozlamalar</a>
+        <a class="{{ 'on' if ep in ['settings_page', 'branches_page', 'users', 'audit', 'backup', 'subscription_info'] }}" href="{{ url_for('settings_page') }}"><span class="nav-ico">🛡️</span>Sozlamalar</a>
         {% endif %}
       {% endif %}
     </nav>
@@ -78,6 +78,13 @@
     {% endif %}
 
     <main class="content">
+      {% if sub_banner %}
+      {% for text in (sub_banner.message, sub_banner.limit) if text %}
+      <div role="alert" style="margin:0 0 16px;padding:12px 16px;border-radius:12px;font-size:14px;{{ 'background:#fdecea;color:#8a1c12;border:1px solid #f5c2bc;' if sub_banner.level in ('readonly','closed','suspended') and text == sub_banner.message else 'background:#fff4e0;color:#7a4a00;border:1px solid #f3d29a;' }}">
+        {{ text }}{% if session.get('user', {}).get('role') in ('admin', 'accountant') %} <a href="{{ url_for('subscription_info') }}">Obuna</a>{% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
       {% if db_fallback_warning %}
       <div role="alert" style="margin:0 0 16px;padding:12px 16px;border-radius:12px;background:#fdecea;color:#8a1c12;border:1px solid #f5c2bc;font-size:14px;">
         <strong>Diqqat:</strong> MySQL'ga ulanib bo'lmadi, ma'lumotlar vaqtincha SQLite fayliga yozilmoqda va phpMyAdmin'da ko'rinmaydi.
@@ -182,7 +189,7 @@
       aiMsgs.appendChild(uDiv);
       aiMsgs.scrollTop = aiMsgs.scrollHeight;
       try {
-        const res = await fetch('/api/ai-chat', {
+        const res = await fetch('{{ request.script_root }}/api/ai-chat', {
           method: 'POST',
           headers: {'Content-Type': 'application/json', 'X-CSRF-Token': '{{ csrf_token() }}'},
           body: JSON.stringify({question: q})
@@ -204,7 +211,7 @@
   async function loadCmd(q) {
     if (!cmdList) return;
     try {
-      const res = await fetch('/api/quick-search?q=' + encodeURIComponent(q || ''));
+      const res = await fetch('{{ request.script_root }}/api/quick-search?q=' + encodeURIComponent(q || ''));
       const data = await res.json();
       // Nomlar foydalanuvchi kiritgan matn: HTML sifatida emas, faqat matn sifatida qo'yiladi (XSS himoyasi)
       cmdList.replaceChildren();

@@ -92,6 +92,30 @@ class Config:
     # Faqat lokal demo/taqdimot uchun: admin123, manager123 ... parollari bilan to'ldirish
     SEED_DEMO_PASSWORDS = os.getenv('SEED_DEMO_PASSWORDS', '0') == '1'
 
+    # Ko'p markazli (oylik obuna) rejim. 0 bo'lsa sayt avvalgidek bitta markaz uchun ishlaydi.
+    MULTI_TENANT = os.getenv('MULTI_TENANT', '0') == '1'
+    # Markaz manzili: markaz1.BASE_DOMAIN (DNS'da *.BASE_DOMAIN kerak) yoki doim ishlaydigan /m/markaz1
+    BASE_DOMAIN = os.getenv('BASE_DOMAIN', '').strip().lower().lstrip('.')
+    # SQLite'da har markaz bazasi shu papkada <manzil>.db bo'ladi (doimiy diskda bo'lishi shart)
+    TENANT_DATA_DIR = os.getenv('TENANT_DATA_DIR', os.path.join(os.path.dirname(__file__), 'markazlar'))
+    # MySQL'da har markazga alohida baza: <prefiks><manzil>, masalan alg_markaz1
+    TENANT_DB_PREFIX = os.getenv('TENANT_DB_PREFIX', 'alg_')
+    PLATFORM_DB_NAME = os.getenv('PLATFORM_DB_NAME', 'algoritm_platforma')
+    # Egasining paneli (/platform): login va parol faqat .env / Render panelida
+    PLATFORM_ADMIN_USER = os.getenv('PLATFORM_ADMIN_USER', 'egasi')
+    PLATFORM_ADMIN_PASSWORD = os.getenv('PLATFORM_ADMIN_PASSWORD', '')
+    # Obuna muddati tugashi va qarzdorlar haqida kunlik xabar shu chatga (markaz xabarlari emas)
+    # Mijoz obuna sahifasida ko'radigan to'lov/aloqa ma'lumoti (telefon, Telegram)
+    PLATFORM_CONTACT = os.getenv('PLATFORM_CONTACT', '')
+    PLATFORM_TELEGRAM_CHAT_ID = os.getenv('PLATFORM_TELEGRAM_CHAT_ID', '')
+    # Obuna qoidalari (kunlarda)
+    TRIAL_DAYS = int(os.getenv('TRIAL_DAYS', '14'))
+    REMIND_DAYS = [int(x) for x in os.getenv('REMIND_DAYS', '7,3,1').split(',') if x.strip().isdigit()]
+    GRACE_DAYS = int(os.getenv('GRACE_DAYS', '7'))          # tugagach shu kungacha hammasi ishlaydi
+    READONLY_DAYS = int(os.getenv('READONLY_DAYS', '30'))    # shu kungacha faqat ko'rish, keyin yopiladi
+    DELETE_WARN_DAYS = int(os.getenv('DELETE_WARN_DAYS', '90'))
+    YEARLY_FREE_MONTHS = int(os.getenv('YEARLY_FREE_MONTHS', '2'))  # 12 oy to'lasa, shuncha oy bepul
+
     # Pagination
     PER_PAGE = 25
 

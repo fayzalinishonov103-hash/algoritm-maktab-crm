@@ -1,3 +1,4 @@
+import contextvars
 import os
 import queue
 import re
@@ -16,6 +17,37 @@ _SQLITE_LOCK = threading.Lock()
 _ACTIVE_ENGINE = None
 # DB_ENGINE=auto rejimida MySQL topilmay SQLite'ga o'tilgan bo'lsa, sababi shu yerda
 DB_FALLBACK_REASON = None
+
+# Ko'p markazli rejimda har so'rov o'z markazining bazasiga yo'naltiriladi. Nishon (target):
+# {"key": "markaz1", "sqlite_path": ".../markaz1.db", "db_name": "alg_markaz1"}.
+# Nishon qo'yilmagan bo'lsa, .env dagi bitta baza ishlatiladi (oddiy, bitta markazli rejim).
+_TARGET = contextvars.ContextVar("algoritm_db_target", default=None)
+
+
+def current_target():
+    return _TARGET.get()
+
+
+def set_target(target):
+    return _TARGET.set(target)
+
+
+def reset_target(token):
+    _TARGET.reset(token)
+
+
+@contextmanager
+def use_target(target):
+    token = _TARGET.set(target)
+    try:
+        yield
+    finally:
+        _TARGET.reset(token)
+
+
+def sqlite_path():
+    t = _TARGET.get()
+    return t["sqlite_path"] if t and t.get("sqlite_path") else config.SQLITE_PATH
 
 
 def is_sqlite() -> bool:
@@ -56,7 +88,11 @@ def is_sqlite() -> bool:
 
 
 def get_db_config():
-    return config.DB_CONFIG.copy()
+    cfg = config.DB_CONFIG.copy()
+    t = _TARGET.get()
+    if t and t.get("db_name"):
+        cfg["database"] = t["db_name"]
+    return cfg
 
 
 def _sqlite_date_format(val, fmt):
@@ -74,6 +110,7 @@ def _sqlite_date_format(val, fmt):
 _UPSERT_TARGETS = {
     "attendance": "(student_id, group_id, lesson_date)",
     "settings": "(`key`)",
+    "plans": "(code)",
 }
 
 
@@ -166,7 +203,7 @@ def db_conn():
     """Thread-safe MySQL or SQLite connection."""
     if is_sqlite():
         with _SQLITE_LOCK:
-            raw = sqlite3.connect(config.SQLITE_PATH, check_same_thread=False, timeout=15)
+            raw = sqlite3.connect(sqlite_path(), check_same_thread=False, timeout=15)
             raw.row_factory = sqlite3.Row
             raw.create_function("DATE_FORMAT", 2, _sqlite_date_format)
             raw.create_function("YEAR", 1, lambda v: int(str(v)[:4]) if v else 0)
@@ -184,7 +221,8 @@ def db_conn():
                 raw.close()
         return
 
-    pool_key = os.getpid()
+    cfg = get_db_config()
+    pool_key = (os.getpid(), cfg["database"])
     with _POOL_LOCK:
         pool = _POOLS.setdefault(pool_key, queue.Queue(maxsize=_POOL_MAX))
 
@@ -200,7 +238,7 @@ def db_conn():
                 conn.close()
             except Exception:
                 pass
-        conn = pymysql.connect(**get_db_config(), cursorclass=DictCursor)
+        conn = pymysql.connect(**cfg, cursorclass=DictCursor)
 
     broken = False
     try:

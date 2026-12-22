@@ -16,31 +16,46 @@ import time
 from datetime import date, datetime, timedelta
 
 from config import config
-from db import get_db_config, is_sqlite, query
+from db import current_target, get_db_config, is_sqlite, query, sqlite_path
 
 # Doimiy disk bo'lsa (masalan Render'da /var/data/backups), BACKUP_DIR shu yerga qo'yiladi
 BACKUP_DIR = os.getenv("BACKUP_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
+_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
 _NAME_RE = re.compile(r"^algoritm_\d{4}-\d{2}-\d{2}_\d{6}(_auto)?\.(db|sql)$")
-_LOG = os.path.join(BACKUP_DIR, "backup_log.json")
+
+
+def backup_dir():
+    """Bitta markazli rejimda BACKUP_DIR, ko'p markazlida har markazga o'z papkasi."""
+    t = current_target()
+    if not t:
+        return BACKUP_DIR
+    key = "_platforma" if t["key"].startswith("__") else t["key"]
+    if not _KEY_RE.match(key):
+        raise ValueError("markaz kaliti noto'g'ri")
+    return os.path.join(BACKUP_DIR, key)
+
+
+def _log_path():
+    return os.path.join(backup_dir(), "backup_log.json")
 _lock = threading.Lock()
 _started = False
 
 
 def _ensure_dir():
-    os.makedirs(BACKUP_DIR, exist_ok=True)
+    os.makedirs(backup_dir(), exist_ok=True)
 
 
 def safe_path(name):
     """Faqat shu papkadagi, nomi qolipga mos fayl (yo'l bilan chiqib ketishning oldi olinadi)."""
     if not name or not _NAME_RE.match(name):
         return None
-    path = os.path.join(BACKUP_DIR, name)
+    path = os.path.join(backup_dir(), name)
     return path if os.path.isfile(path) else None
 
 
 def _read_log():
     try:
-        with open(_LOG, encoding="utf-8") as f:
+        with open(_log_path(), encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
@@ -48,10 +63,10 @@ def _read_log():
 
 def _write_log(log):
     _ensure_dir()
-    tmp = _LOG + ".tmp"
+    tmp = _log_path() + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(log, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, _LOG)
+    os.replace(tmp, _log_path())
 
 
 def _record(name, **info):
@@ -65,10 +80,10 @@ def list_backups():
     _ensure_dir()
     log = _read_log()
     out = []
-    for name in sorted(os.listdir(BACKUP_DIR), reverse=True):
+    for name in sorted(os.listdir(backup_dir()), reverse=True):
         if not _NAME_RE.match(name):
             continue
-        path = os.path.join(BACKUP_DIR, name)
+        path = os.path.join(backup_dir(), name)
         out.append({
             "name": name,
             "size_kb": round(os.path.getsize(path) / 1024, 1),
@@ -158,10 +173,10 @@ def make_backup(auto=False):
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     ext = "db" if is_sqlite() else "sql"
     name = f"algoritm_{stamp}{'_auto' if auto else ''}.{ext}"
-    path = os.path.join(BACKUP_DIR, name)
+    path = os.path.join(backup_dir(), name)
     counts = _row_counts()
     if is_sqlite():
-        src = sqlite3.connect(config.SQLITE_PATH, timeout=30)
+        src = sqlite3.connect(sqlite_path(), timeout=30)
         dst = sqlite3.connect(path)
         try:
             src.backup(dst)
@@ -202,6 +217,9 @@ def send_offsite(name):
     try:
         import requests
 
+        t = current_target()
+        label = f" ({t['key']})" if t else ""
+        prefix = f"{t['key']}_" if t and not t["key"].startswith("__") else ""
         buf = io.BytesIO()
         with open(path, "rb") as src, gzip.GzipFile(fileobj=buf, mode="wb", filename=name) as gz:
             shutil.copyfileobj(src, gz)
@@ -210,8 +228,8 @@ def send_offsite(name):
         buf.seek(0)
         r = requests.post(
             f"https://api.telegram.org/bot{token}/sendDocument",
-            data={"chat_id": chat, "caption": f"Algoritm zaxira nusxasi: {name}"},
-            files={"document": (name + ".gz", buf)},
+            data={"chat_id": chat, "caption": f"Zaxira nusxasi{label}: {name}"},
+            files={"document": (prefix + name + ".gz", buf)},
             timeout=60,
         )
         return (True, "Telegram'ga yuborildi") if r.ok else (False, f"Telegram xatosi: {r.status_code}")
@@ -224,14 +242,14 @@ def cleanup_old():
     cutoff = time.time() - config.BACKUP_KEEP_DAYS * 86400
     removed = 0
     for b in list_backups():
-        path = os.path.join(BACKUP_DIR, b["name"])
+        path = os.path.join(backup_dir(), b["name"])
         if b["auto"] and os.path.getmtime(path) < cutoff:
             os.remove(path)
             removed += 1
     if removed:
         with _lock:
             log = _read_log()
-            existing = set(os.listdir(BACKUP_DIR))
+            existing = set(os.listdir(backup_dir()))
             _write_log({k: v for k, v in log.items() if k in existing})
     return removed
 
@@ -358,16 +376,16 @@ def run_scheduled_once(notify=None):
     if not _due_today():
         return None
     _ensure_dir()
-    marker = os.path.join(BACKUP_DIR, f".auto-{date.today().isoformat()}")
+    marker = os.path.join(backup_dir(), f".auto-{date.today().isoformat()}")
     try:
         fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         os.close(fd)
     except FileExistsError:
         return None
-    for old in os.listdir(BACKUP_DIR):  # eski belgilar
+    for old in os.listdir(backup_dir()):  # eski belgilar
         if old.startswith(".auto-") and old < f".auto-{(date.today() - timedelta(days=3)).isoformat()}":
             try:
-                os.remove(os.path.join(BACKUP_DIR, old))
+                os.remove(os.path.join(backup_dir(), old))
             except OSError:
                 pass
     try:
@@ -375,21 +393,52 @@ def run_scheduled_once(notify=None):
     except Exception as e:
         res, name = {"ok": False, "message": str(e)[:300]}, None
     if notify and not res.get("ok"):
-        notify(f"⚠️ Algoritm: avtomatik zaxira muvaffaqiyatsiz ({date.today()}): {res.get('message')}")
+        t = current_target()
+        who = f" [{t['key']}]" if t else ""
+        notify(f"⚠️ Avtomatik zaxira muvaffaqiyatsiz{who} ({date.today()}): {res.get('message')}")
     return name, res
 
 
-def start_scheduler(notify=None, interval=60):
-    """Fon oqimi: har daqiqada bugungi zaxira vaqti kelganini tekshiradi."""
+def run_for_targets(targets, notify=None, on_done=None):
+    """Ko'p markazli rejim: har markaz bazasi uchun alohida (bittasidagi xato boshqasini to'xtatmaydi)."""
+    from db import use_target
+
+    results = {}
+    for t in targets:
+        try:
+            with use_target(t):
+                r = run_scheduled_once(notify)
+        except Exception as e:
+            r = (None, {"ok": False, "message": str(e)[:300]})
+            if notify:
+                notify(f"⚠️ Zaxira xatosi [{t.get('key')}]: {e}"[:400])
+        if r and on_done:
+            on_done(t, r)
+        results[t.get("key")] = r
+    return results
+
+
+def start_scheduler(notify=None, interval=60, targets=None, on_done=None, extra=None):
+    """Fon oqimi: har daqiqada bugungi zaxira vaqti kelganini tekshiradi.
+
+    targets() berilsa (ko'p markazli rejim), har markaz uchun alohida; extra() har aylanishda
+    chaqiriladi (masalan obuna eslatmalari).
+    """
     global _started
-    if _started or not config.BACKUP_AUTO:
+    if _started or not (config.BACKUP_AUTO or extra):
         return False
     _started = True
 
     def _loop():
         while True:
             try:
-                run_scheduled_once(notify)
+                if config.BACKUP_AUTO:
+                    if targets:
+                        run_for_targets(targets(), notify, on_done)
+                    else:
+                        run_scheduled_once(notify)
+                if extra:
+                    extra()
             except Exception as e:  # oqim to'xtab qolmasin
                 print(f"[ZAXIRA] xato: {e}", flush=True)
             time.sleep(interval)

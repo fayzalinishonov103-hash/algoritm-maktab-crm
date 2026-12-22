@@ -1,0 +1,13 @@
+{% extends "platform/base.html" %}
+{% block title %}O'quv markazi tizimi{% endblock %}
+{% block content %}
+<div class="card" style="max-width:440px;margin:60px auto;">
+  <h1>O'quv markazi tizimi</h1>
+  <p class="muted">Markazingiz manzilini kiriting, masalan <code>markaz1</code>.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fg"><input name="markaz" required placeholder="markaz manzili" autocapitalize="none" autocomplete="off"></div>
+    <button class="btn" type="submit">Davom etish</button>
+  </form>
+</div>
+{% endblock %}

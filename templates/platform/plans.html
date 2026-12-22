@@ -1,0 +1,20 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>Tariflar</h1>
+<p class="muted">Narxlar taxminiy: shu yerda o'zgartiring, kod o'zgarmaydi. Yangi narx keyingi to'lovlardan qo'llanadi, yozilgan to'lovlar o'zgarmaydi. 12 oylik to'lovda {{ yearly_free }} oy bepul (<code>YEARLY_FREE_MONTHS</code>).</p>
+{% for p in plans + [{'code': '', 'name': '', 'max_students': None, 'price_month': 0, 'is_active': 1, 'sort_order': plans|length + 1}] %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>{{ p.name or 'Yangi tarif' }}</h2>
+  <div class="row">
+    <div class="fg"><label>Kod</label><input name="code" value="{{ p.code }}" {{ 'readonly' if p.code }} required></div>
+    <div class="fg"><label>Nomi</label><input name="name" value="{{ p.name }}" required></div>
+    <div class="fg"><label>Faol o'quvchi limiti (bo'sh = cheklanmagan)</label><input name="max_students" type="number" min="1" value="{{ p.max_students if p.max_students is not none else '' }}"></div>
+    <div class="fg"><label>Oyiga, so'm</label><input name="price_month" inputmode="numeric" value="{{ p.price_month }}"></div>
+    <div class="fg"><label>Tartib</label><input name="sort_order" type="number" value="{{ p.sort_order }}"></div>
+    <div class="fg"><label>Holat</label><select name="is_active"><option value="1" {{ 'selected' if p.is_active }}>Sotuvda</option><option value="0" {{ 'selected' if not p.is_active }}>Yopiq</option></select></div>
+  </div>
+  <button class="btn ghost" type="submit">Saqlash</button>
+</form>
+{% endfor %}
+{% endblock %}
