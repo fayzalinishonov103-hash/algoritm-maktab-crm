@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Kechki hisobot{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<div class="head-row"><h1>Direktorga kechki hisobot</h1></div>
+<div class="card">
+  <h2>Bugungi hisobot (namuna)</h2>
+  <pre style="white-space:pre-wrap;font:14px/1.6 system-ui,sans-serif;margin:0;">{{ text|striptags }}</pre>
+</div>
+<div class="card">
+  <form method="post" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="evening_enabled" value="1" style="width:auto;" {{ 'checked' if enabled }}> Har kuni Telegram'ga yuborish</label>
+    <div class="fg" style="margin:0;"><label>Soat (0–23)</label><input name="evening_hour" type="number" min="0" max="23" value="{{ hour }}" style="width:90px;"></div>
+    <button class="btn primary">Saqlash</button>
+  </form>
+  <form method="post" style="margin-top:12px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="send">
+    <button class="btn">📲 Hozir yuborish</button>
+  </form>
+  <p style="font-size:12px;opacity:.7;margin-bottom:0;">Markaz Telegram chatiga yuboriladi{% if tenant %} (Sozlamalardagi chat ID){% endif %}.</p>
+</div>
+{% endblock %}

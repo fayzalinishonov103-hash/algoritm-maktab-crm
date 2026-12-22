@@ -5,6 +5,7 @@
   <a class="{{ 'on' if ep == 'users' }}" href="{{ url_for('users') }}">🛡️ Xodimlar</a>
   <a class="{{ 'on' if ep == 'audit' }}" href="{{ url_for('audit') }}">📑 Audit jurnal</a>
   <a class="{{ 'on' if ep == 'telegram_bot_settings' }}" href="{{ url_for('telegram_bot_settings') }}">📲 Ota-ona boti</a>
+  <a class="{{ 'on' if ep == 'evening_report' }}" href="{{ url_for('evening_report') }}">🌙 Kechki hisobot</a>
   <a class="{{ 'on' if ep == 'backup' }}" href="{{ url_for('backup') }}">☁️ Zaxira nusxa</a>
   {% if not tenant %}<a class="{{ 'on' if ep == 'product_requests' }}" href="{{ url_for('product_requests') }}">🆕 Arizalar</a>{% endif %}
   {% if tenant %}<a class="{{ 'on' if ep == 'subscription_info' }}" href="{{ url_for('subscription_info') }}">💳 Obuna</a>{% endif %}
