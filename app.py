@@ -43,6 +43,8 @@ app.secret_key = config.SECRET_KEY
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
+    # Serverda HTTPS bo'lsa (SESSION_COOKIE_SECURE=1) cookie faqat HTTPS orqali yuboriladi
+    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "0") == "1",
     PERMANENT_SESSION_LIFETIME=config.SESSION_LIFETIME,
     MAX_CONTENT_LENGTH=config.MAX_CONTENT_LENGTH,
 )
@@ -103,6 +105,10 @@ class TenantSessionInterface(SecureCookieSessionInterface):
 
 
 app.wsgi_app = TenantMiddleware(app.wsgi_app)
+if os.getenv("TRUST_PROXY", "0") == "1":
+    # nginx ortida: haqiqiy IP (login cheklovi uchun), https va domen nginx sarlavhalaridan olinadi
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.session_interface = TenantSessionInterface()
 
 
@@ -138,11 +144,35 @@ def ensure_ready():
     return True
 
 
+_BG_LOCK = None
+
+
+def _background_owner():
+    """Bir nechta gunicorn worker bo'lsa, fon ishlarini (zaxira, xabarlar) faqat bittasi bajaradi."""
+    global _BG_LOCK
+    try:
+        import fcntl
+    except ImportError:  # Windows (OpenServer): bitta jarayon
+        return True
+    path = os.getenv("BG_LOCK_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs", ".background.lock")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = open(path, "a")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fd.close()
+        return False
+    _BG_LOCK = fd  # jarayon tirik ekan qulf ushlab turiladi
+    return True
+
+
 def _start_background():
     global _BG_STARTED
     if _BG_STARTED or os.getenv("ALGORITM_TESTING"):
         return
     _BG_STARTED = True
+    if not _background_owner():
+        return
     if not config.MULTI_TENANT:
         backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg), extra=_center_periodic)
         if os.getenv("TELEGRAM_POLLING") == "1":
