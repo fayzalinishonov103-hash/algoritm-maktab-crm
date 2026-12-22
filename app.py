@@ -26,6 +26,7 @@ import finance
 import ledger
 import backup as backup_mod
 import db as db_module
+import parent_bot
 import subscription
 import tenants
 from db import execute, health_check, init_db, is_sqlite, query, transaction
@@ -138,7 +139,10 @@ def _start_background():
         return
     _BG_STARTED = True
     if not config.MULTI_TENANT:
-        backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg))
+        backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg),
+                                   extra=lambda: _notify(parent_bot.periodic))
+        if os.getenv("TELEGRAM_POLLING") == "1":
+            parent_bot.start_polling()
         return
 
     def platform_notify(msg):
@@ -149,8 +153,15 @@ def _start_background():
         notify=platform_notify,
         targets=lambda: [tenants.tenant_target(t["slug"]) for t in tenants.all_tenants() if t["status"] != "archived"],
         on_done=tenants.note_backup,
-        extra=lambda: tenants.daily_notices(platform_notify, _tenant_notify),
+        extra=lambda: (tenants.daily_notices(platform_notify, _tenant_notify), _all_tenants_periodic()),
     )
+
+
+def _all_tenants_periodic():
+    for t in tenants.all_tenants():
+        if t["status"] == "active":
+            with db_module.use_target(tenants.tenant_target(t["slug"])):
+                _notify(parent_bot.periodic)
 
 
 def _tenant_notify(slug, text):
@@ -202,6 +213,8 @@ def _subscription_gate():
     st = subscription.state(t)
     g.sub = st
     ep = request.endpoint or ""
+    if ep == "telegram_webhook" and t.get("status") != "suspended":
+        return None  # ota-onalar to'lanmagan davrda ham balansni ko'ra oladi
     user = session.get("user")
     if st["login_blocked"]:
         if user and user.get("role") != "admin":
@@ -233,7 +246,7 @@ def before_req():
             abort(404)
     else:
         ensure_ready()
-    if request.method == "POST":
+    if request.method == "POST" and request.endpoint != "telegram_webhook":
         token = session.get("_csrf")
         req_token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
         if not token or req_token != token:
@@ -944,6 +957,9 @@ def student_view(sid):
         grades=grades,
         all_groups=all_groups,
         installments=installments,
+        parent_links=parent_bot.links_for(sid),
+        parent_bot_ready=bool(parent_bot.bot_token() and parent_bot.settings().get("telegram_bot_username")),
+        parent_link=session.pop("parent_link", None) if session.get("parent_link", {}).get("sid") == sid else None,
     )
 
 
@@ -1051,6 +1067,7 @@ def installment_pay(iid):
         flash("Bu to'lov allaqachon qabul qilingan.", "error")
         return back
     log_audit("payment", "payment", pid, f"Grafik #{iid}: +{amount:.0f} ({method})")
+    _notify(parent_bot.on_payment, inst["student_id"], pid)
     flash("Grafik bo'yicha to'lov qabul qilindi!", "success")
     return back
 
@@ -1629,6 +1646,7 @@ def attendance(gid):
                 "ON DUPLICATE KEY UPDATE status=VALUES(status), note=VALUES(note), marked_by=VALUES(marked_by)",
                 (m["id"], gid, lesson_date, st, note, uid),
             )
+            _notify(parent_bot.on_attendance, m["id"], gid, lesson_date, st, group["name"])
         flash(f"{lesson_date} sanasi uchun davomat saqlandi.", "success")
         return redirect(url_for("attendance", gid=gid, date=lesson_date))
 
@@ -1687,6 +1705,7 @@ def api_attendance_toggle():
         "VALUES (%s, %s, %s, %s, %s) ON DUPLICATE KEY UPDATE status=VALUES(status), marked_by=VALUES(marked_by)",
         (sid, gid, ldate, status, session["user"]["id"]),
     )
+    _notify(parent_bot.on_attendance, sid, gid, ldate, status, group["name"])
     return jsonify({"ok": True, "status": status})
 
 
@@ -1713,6 +1732,7 @@ def grades_page(gid):
                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                     (m["id"], gid, grade_type, title, float(val), max_score, grade_date, uid),
                 )
+                _notify(parent_bot.on_grade, m["id"], group["name"], title, float(val), max_score, grade_date)
         flash("Baholar saqlandi.", "success")
         return redirect(url_for("grades_page", gid=gid))
 
@@ -1768,6 +1788,7 @@ def payments():
             flash("Bu to'lov allaqachon qabul qilingan.", "error")
             return redirect(url_for("payments"))
         log_audit("payment", "payment", pid, f"Student {sid}: +{amount}")
+        _notify(parent_bot.on_payment, sid, pid)
         flash("To'lov qabul qilindi!", "success")
         return redirect(url_for("payments"))
 
@@ -1868,6 +1889,7 @@ def charge_month():
             events_by_enr.setdefault(ev["enrollment_id"], []).append(ev)
     charged_count = 0
     total_charged = 0.0
+    per_student = {}
     for e in enrollments:
         # Qolgan, muzlatilmagan kunlar ulushi; narx o'zgarishi oy boshidan kuchga kiradi
         fee = finance.tuition_for_month(
@@ -1878,6 +1900,7 @@ def charge_month():
         if _try_charge(e["student_id"], e["group_id"], "tuition", period_month, fee, uid):
             charged_count += 1
             total_charged += fee
+            per_student[e["student_id"]] = per_student.get(e["student_id"], 0) + fee
 
     # Oshxona va transport to'lovlari
     bf_sql, bf_params = branch_filter_sql()
@@ -1889,6 +1912,11 @@ def charge_month():
         for ctype, amt in (("meal", float(st["meal_fee"] or 0)), ("transport", float(st["transport_fee"] or 0))):
             if amt > 0 and _try_charge(st["id"], None, ctype, period_month, amt, uid):
                 total_charged += amt
+                per_student[st["id"]] = per_student.get(st["id"], 0) + amt
+    for psid, amt in per_student.items():
+        _notify(parent_bot.on_month_charged, psid, period_month, amt)
+    if per_student:
+        parent_bot.flush_soon()
 
     if charged_count or total_charged > 0:
         log_audit("charge_month", "monthly_charges", None, f"{period_month}: {charged_count} ta, {total_charged:,.0f} so'm")
@@ -3403,6 +3431,123 @@ def _ai_context():
                 - float(query("SELECT COALESCE(SUM(amount),0) AS t FROM teacher_payouts", one=True)["t"])
             )
     return ctx
+
+
+def _notify(fn, *args):
+    """Ota-ona xabari asosiy ishni hech qachon buzmasin (Telegram yoki navbat xatosi)."""
+    try:
+        return fn(*args)
+    except Exception as e:
+        print(f"[OTA-ONA BOT] {fn.__name__}: {e}", flush=True)
+        return 0
+
+
+@app.route("/telegram/webhook/<secret>", methods=["POST"])
+def telegram_webhook(secret):
+    """Ota-ona botining webhook manzili. Faqat Telegram'dan (maxfiy kalit bilan) qabul qilinadi."""
+    if not parent_bot.check_secret(secret) or not parent_bot.check_secret(
+            request.headers.get("X-Telegram-Bot-Api-Secret-Token")):
+        abort(403)
+    update = request.get_json(silent=True) or {}
+    _notify(parent_bot.process_update, update)
+    return jsonify({"ok": True})
+
+
+@app.route("/students/<int:sid>/parent-link", methods=["POST"])
+@login_required(["admin", "manager", "receptionist"])
+def student_parent_link(sid):
+    get_student_or_404(sid)
+    code = parent_bot.active_code(sid, session["user"]["id"])
+    url = parent_bot.link_url(code)
+    if not url:
+        flash("Avval Sozlamalarda Telegram botni ulang.", "error")
+    else:
+        session["parent_link"] = {"sid": sid, "url": url}
+        log_audit("parent_link", "student", sid, "Ota-ona uchun Telegram havola")
+    return redirect(url_for("student_view", sid=sid) + "#ota-ona")
+
+
+@app.route("/students/<int:sid>/parent-link/<int:lid>/remove", methods=["POST"])
+@login_required(["admin", "manager", "receptionist"])
+def student_parent_unlink(sid, lid):
+    get_student_or_404(sid)
+    parent_bot.unlink(lid, sid)
+    log_audit("parent_unlink", "student", sid, f"Telegram bog'lanish #{lid} o'chirildi")
+    flash("Ota-ona bog'lanishi o'chirildi.", "success")
+    return redirect(url_for("student_view", sid=sid) + "#ota-ona")
+
+
+def _qr_svg(data):
+    img = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=8)
+    buf = io.BytesIO()
+    img.save(buf)
+    return buf.getvalue().decode("utf-8")
+
+
+app.jinja_env.globals["qr_svg"] = _qr_svg
+
+
+@app.route("/groups/<int:gid>/parent-links")
+@login_required(["admin", "manager", "receptionist"])
+def group_parent_links(gid):
+    """Chop etish uchun: guruhdagi har bir o'quvchiga ota-ona havolasi va QR kod."""
+    group = get_group_or_404(gid)
+    if not parent_bot.link_url("x"):
+        flash("Avval Sozlamalarda Telegram botni ulang.", "error")
+        return redirect(url_for("group_view", gid=gid))
+    members = query(
+        "SELECT s.id, s.full_name, (SELECT COUNT(*) FROM parent_links l WHERE l.student_id = s.id AND l.is_active = 1) AS linked "
+        "FROM enrollments e JOIN students s ON s.id = e.student_id WHERE e.group_id = %s AND e.status = 'active' "
+        "ORDER BY s.full_name",
+        (gid,),
+    )
+    uid = session["user"]["id"]
+    cards = [{**m, "url": parent_bot.link_url(parent_bot.active_code(m["id"], uid))} for m in members]
+    log_audit("parent_link", "group", gid, f"{len(cards)} ta ota-ona havolasi chop etildi")
+    return render_template("parent_links_print.html", group=group, cards=cards, days=parent_bot.LINK_DAYS)
+
+
+@app.route("/settings/telegram-bot", methods=["GET", "POST"])
+@login_required(["admin"])
+def telegram_bot_settings():
+    if request.method == "POST":
+        action = request.form.get("action", "save")
+        if action == "save":
+            token = request.form.get("telegram_bot_token", "").strip()
+            if token:
+                parent_bot.set_setting("telegram_bot_token", token)
+            for key in parent_bot.DEFAULTS:
+                if key in ("tg_absent_delay_min", "tg_debt_every_days", "tg_debt_hour"):
+                    val = request.form.get(key, parent_bot.DEFAULTS[key]).strip()
+                    if val.isdigit():
+                        parent_bot.set_setting(key, int(val))
+                else:
+                    parent_bot.set_setting(key, "1" if request.form.get(key) == "1" else "0")
+            log_audit("settings", "telegram_bot", None, "Ota-ona boti sozlamalari")
+            flash("Saqlandi.", "success")
+            if not token:
+                return redirect(url_for("telegram_bot_settings"))
+            action = "connect"  # yangi token kiritilsa, darhol ulaymiz
+        if action == "connect":
+            hook = url_for("telegram_webhook", secret=parent_bot.webhook_secret(), _external=True)
+            if hook.startswith("http://") and not hook.startswith(("http://127.", "http://localhost")):
+                hook = "https://" + hook[len("http://"):]
+            if not hook.startswith("https://"):
+                flash("Webhook uchun sayt HTTPS manzilda bo'lishi kerak. OpenServer'da .env ga TELEGRAM_POLLING=1 "
+                      "qo'ying: bot internetdan o'zi xabar olib turadi.", "error")
+                ok, me = parent_bot.api("getMe", {})
+                if ok:
+                    parent_bot.set_setting("telegram_bot_username", me.get("username", ""))
+            else:
+                ok, msg = parent_bot.connect(hook)
+                flash(msg, "success" if ok else "error")
+        return redirect(url_for("telegram_bot_settings"))
+    st = parent_bot.settings()
+    return render_template("telegram_bot.html", st=st, has_token=bool(parent_bot.bot_token()),
+                           username=st.get("telegram_bot_username", ""), stats=parent_bot.stats(),
+                           failed=query("SELECT m.created_at, m.error, s.full_name FROM parent_messages m "
+                                        "LEFT JOIN students s ON s.id = m.student_id WHERE m.status = 'failed' "
+                                        "ORDER BY m.id DESC LIMIT 10"))
 
 
 @app.route("/health")

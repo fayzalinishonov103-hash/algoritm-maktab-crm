@@ -334,3 +334,28 @@ def test_daily_notices_once_per_day(mt):
     assert "3 kun qoldi" in sent_tenant[0][1]
     assert tenants.daily_notices(sent_owner.append, lambda s, t: sent_tenant.append(s), today=today) == []
     assert len(sent_tenant) == 1
+
+
+def test_parent_bot_webhook_per_center(mt, monkeypatch):
+    import parent_bot
+
+    calls = []
+    monkeypatch.setattr(parent_bot, "api", lambda m, p, token=None, timeout=10: (calls.append((m, p)), (True, {}))[1])
+    owner = mt.app.test_client()
+    owner_login(owner)
+    create(owner, "iota", "Iota")
+    create(owner, "kappa", "Kappa")
+    with db.use_target(tenants.tenant_target("iota")):
+        parent_bot.set_setting("telegram_bot_token", "1:IOTA")
+        secret = parent_bot.webhook_secret()
+        assert parent_bot.bot_token() == "1:IOTA"
+    with db.use_target(tenants.tenant_target("kappa")):
+        assert parent_bot.bot_token() == ""  # umumiy (egasining) botiga tushib qolmaydi
+    upd = {"message": {"chat": {"id": 9, "type": "private"}, "text": "/start"}}
+    hdr = {"X-Telegram-Bot-Api-Secret-Token": secret}
+    c = mt.app.test_client()
+    assert c.post(f"/m/kappa/telegram/webhook/{secret}", json=upd, headers=hdr).status_code == 403
+    # Obuna yopiq bo'lsa ham ota-ona boti javob beradi
+    _set_dates("iota", trial=(date.today() - timedelta(days=40)).isoformat())
+    assert c.post(f"/m/iota/telegram/webhook/{secret}", json=upd, headers=hdr).status_code == 200
+    assert calls and "Iota" in calls[-1][1]["text"]

@@ -364,6 +364,45 @@ CREATE TABLE IF NOT EXISTS salary_closings (
     UNIQUE KEY uniq_salary_close (teacher_id, period_month),
     FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS parent_links (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    chat_id VARCHAR(40) NOT NULL,
+    tg_name VARCHAR(150) NULL,
+    is_active TINYINT NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_parent_link (student_id, chat_id),
+    INDEX idx_parent_chat (chat_id),
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS parent_link_codes (
+    code VARCHAR(40) PRIMARY KEY,
+    student_id INT NOT NULL,
+    created_by INT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    used_chat_id VARCHAR(40) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS parent_messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NULL,
+    chat_id VARCHAR(40) NOT NULL,
+    kind VARCHAR(30) NOT NULL,
+    dedupe_key VARCHAR(120) NOT NULL,
+    text TEXT NOT NULL,
+    not_before DATETIME NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    attempts INT NOT NULL DEFAULT 0,
+    error VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    sent_at DATETIME NULL,
+    UNIQUE KEY uniq_parent_msg (dedupe_key, chat_id),
+    INDEX idx_parent_msg_status (status, not_before)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 """
 
 
@@ -692,6 +731,43 @@ CREATE TABLE IF NOT EXISTS salary_closings (
     UNIQUE (teacher_id, period_month),
     FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS parent_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL,
+    chat_id TEXT NOT NULL,
+    tg_name TEXT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (student_id, chat_id),
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_parent_chat ON parent_links (chat_id);
+CREATE TABLE IF NOT EXISTS parent_link_codes (
+    code TEXT PRIMARY KEY,
+    student_id INTEGER NOT NULL,
+    created_by INTEGER NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT NULL,
+    used_chat_id TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS parent_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NULL,
+    chat_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    text TEXT NOT NULL,
+    not_before TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    sent_at TEXT NULL,
+    UNIQUE (dedupe_key, chat_id)
+);
+CREATE INDEX IF NOT EXISTS idx_parent_msg_status ON parent_messages (status, not_before);
 """
 
 
