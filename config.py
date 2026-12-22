@@ -49,6 +49,8 @@ class Config:
     SCHOOL_ADDRESS = os.getenv('SCHOOL_ADDRESS', 'Toshkent sh.')
     SCHOOL_EMAIL = os.getenv('SCHOOL_EMAIL', 'info@algoritm.uz')
     SCHOOL_LOGO = os.getenv('SCHOOL_LOGO', '/static/img/logo.png')
+    # Chek raqami boshidagi qisqa nom (masalan ALG-261222-0A1B2C)
+    RECEIPT_PREFIX = (os.getenv('RECEIPT_PREFIX', 'ALG').strip().upper() or 'ALG')[:6]
 
     # Telegram
     TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')

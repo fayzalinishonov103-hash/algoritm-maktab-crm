@@ -119,3 +119,20 @@ def test_import_template_downloads(A, client):
     login(client, "admin", "admin123")
     r = client.get("/students/import/shablon.xlsx")
     assert r.status_code == 200 and r.data[:2] == b"PK"
+
+
+# ---------- markaz nomi sozlamadan ----------
+
+def test_school_name_from_settings(A, client):
+    login(client, "admin", "admin123")
+    post(client, "/settings", school_name="Zukko Markaz", school_subtitle="", school_phone="", school_address="", footer_text="")
+    try:
+        assert A.school_name() == "Zukko Markaz"
+        b1, _ = _branches(A)
+        sid = _new_student(A, "Nom Test", b1)
+        post(client, "/payments", student_id=sid, amount="1000", method="naqd")
+        pid = A.query("SELECT MAX(id) AS m FROM payments WHERE student_id = %s", (sid,), one=True)["m"]
+        assert "Zukko Markaz" in client.get("/").get_data(as_text=True)
+        assert client.get(f"/payments/{pid}/receipt").status_code == 200
+    finally:
+        A.execute("UPDATE settings SET `value` = 'Algoritm' WHERE `key` = 'school_name'")
