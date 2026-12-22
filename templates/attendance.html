@@ -112,7 +112,7 @@
     btn.className = 'att-cell-btn ' + next;
     btn.textContent = ico[next];
     try {
-      await fetch('/api/attendance/toggle', {
+      await fetch('{{ request.script_root }}/api/attendance/toggle', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': '{{ csrf_token() }}'},
         body: JSON.stringify({

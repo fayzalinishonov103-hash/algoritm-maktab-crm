@@ -1,0 +1,102 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>{{ t.name }} <span class="badge lv-{{ t.st.level }}">{{ t.st.label }}</span></h1>
+<p><a href="{{ t.url }}" target="_blank" rel="noopener">{{ t.url }}</a></p>
+{% if t.st.message %}<p class="{{ 'bad-text' if t.st.write_blocked else 'warn-text' }}">{{ t.st.message }}</p>{% endif %}
+{% if t.st.delete_warning %}<p class="bad-text">{{ t.st.days_over }} kundan beri to'lanmagan. Shartnomaga ko'ra yozma ogohlantirishdan keyin ma'lumotni o'chirish mumkin; tizim o'zi hech narsani o'chirmaydi.</p>{% endif %}
+
+<div class="stats">
+  <div class="stat"><b>{{ t.active_students }}</b><span>Faol o'quvchi{% if t.plan and t.plan.max_students %} (limit {{ t.plan.max_students }}){% endif %}</span></div>
+  <div class="stat"><b>{{ t.plan.name if t.plan else t.plan_code }}</b><span>Tarif, {{ (t.plan.price_month if t.plan else 0)|money }} so'm/oy</span></div>
+  <div class="stat"><b>{{ t.st.expires.strftime('%d.%m.%Y') if t.st.expires else '—' }}</b><span>Obuna tugash sanasi</span></div>
+  <div class="stat"><b>{{ t.last_backup_at|string|truncate(16, True, '') if t.last_backup_at else '—' }}</b><span>Oxirgi zaxira{% if t.last_backup_ok == 0 %} (xato){% endif %}</span></div>
+</div>
+{% if t.over_limit %}<p class="warn-text">Faol o'quvchilar tarif limitidan ko'p.{% if t.suggested %} Mos tarif: «{{ t.suggested.name }}», {{ t.suggested.price_month|money }} so'm.{% endif %}</p>{% endif %}
+
+<div class="card">
+  <h2>To'lovni belgilash</h2>
+  <form method="post" action="{{ url_for('platform.tenant_payment', tid=t.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <div class="row">
+      <div class="fg"><label>Necha oy</label>
+        <select name="months" id="months">
+          {% for m in (1, 3, 6, 12) %}<option value="{{ m }}" data-amount="{{ defaults[m] }}">{{ m }} oy{% if m == 12 and yearly_free %} ({{ yearly_free }} oy bepul){% endif %}</option>{% endfor %}
+        </select></div>
+      <div class="fg"><label>Tarif</label><select name="plan_code">
+        {% for p in plans if p.is_active or p.code == t.plan_code %}<option value="{{ p.code }}" {{ 'selected' if p.code == t.plan_code }}>{{ p.name }}</option>{% endfor %}
+      </select></div>
+      <div class="fg"><label>Summa, so'm (bo'sh qolsa tarif bo'yicha)</label><input name="amount" id="amount" inputmode="numeric" placeholder="{{ defaults[1] }}"></div>
+      <div class="fg"><label>Usul</label><select name="method"><option>bank</option><option>karta</option><option>naqd</option><option>click</option><option>payme</option><option value="bepul">bepul (sovg'a)</option></select></div>
+    </div>
+    <div class="fg"><label>Izoh</label><input name="note" placeholder="masalan: hisob-faktura raqami"></div>
+    <button class="btn" type="submit">To'lovni yozish</button>
+    <span class="small muted">Muddat hozirgi tugash sanasidan (o'tib ketgan bo'lsa bugundan) uzayadi.</span>
+  </form>
+  <script>
+    (function () {
+      var m = document.getElementById('months'), a = document.getElementById('amount');
+      m.addEventListener('change', function () { a.placeholder = m.options[m.selectedIndex].dataset.amount; });
+    })();
+  </script>
+</div>
+
+<div class="card">
+  <h2>To'lovlar tarixi</h2>
+  {% if payments %}
+  <table>
+    <tr><th>Sana</th><th>Davr</th><th class="num">Oy</th><th class="num">Summa</th><th>Usul / izoh</th><th></th></tr>
+    {% for p in payments %}
+    <tr style="{{ 'opacity:.5;text-decoration:line-through' if p.voided }}">
+      <td class="small">{{ p.created_at|string|truncate(16, True, '') }}</td>
+      <td>{{ p.period_from }} — {{ p.period_to }}</td>
+      <td class="num">{{ p.months }}</td>
+      <td class="num">{{ p.amount|money }}</td>
+      <td class="small">{{ p.method }} {{ p.note }}{% if p.voided %}<br><span class="bad-text">Bekor: {{ p.void_reason }}</span>{% endif %}</td>
+      <td>{% if not p.voided %}
+        <form method="post" action="{{ url_for('platform.tenant_payment_void', tid=t.id, pid=p.id) }}" style="display:flex;gap:6px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input name="reason" placeholder="sabab" required style="width:120px;">
+          <button class="btn danger" type="submit">Bekor</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Hali to'lov yo'q.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Ma'lumotlar</h2>
+  <form method="post" action="{{ url_for('platform.tenant_update', tid=t.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="row">
+      <div class="fg"><label>Nomi</label><input name="name" value="{{ t.name }}"></div>
+      <div class="fg"><label>Aloqa uchun shaxs</label><input name="contact_name" value="{{ t.contact_name or '' }}"></div>
+      <div class="fg"><label>Telefon</label><input name="contact_phone" value="{{ t.contact_phone or '' }}"></div>
+    </div>
+    <div class="row">
+      <div class="fg"><label>Tarif</label><select name="plan_code">
+        {% for p in plans if p.is_active or p.code == t.plan_code %}<option value="{{ p.code }}" {{ 'selected' if p.code == t.plan_code }}>{{ p.name }} — {{ p.price_month|money }}</option>{% endfor %}
+      </select></div>
+      <div class="fg"><label>Sinov tugash sanasi</label><input type="date" name="trial_until" value="{{ t.trial_until|string|truncate(10, True, '') if t.trial_until else '' }}"></div>
+      <div class="fg"><label>Holat</label><select name="status">
+        <option value="active" {{ 'selected' if t.status == 'active' }}>Faol (muddat bo'yicha)</option>
+        <option value="suspended" {{ 'selected' if t.status == 'suspended' }}>To'xtatilgan (qo'lda yopish)</option>
+        <option value="archived" {{ 'selected' if t.status == 'archived' }}>Arxiv (sayt ochilmaydi, baza saqlanadi)</option>
+      </select></div>
+      <div class="fg"><label>O'z domeni (ixtiyoriy)</label><input name="custom_domain" value="{{ t.custom_domain or '' }}" placeholder="crm.markaz.uz"></div>
+    </div>
+    <div class="fg"><label>Izoh</label><textarea name="notes" rows="2">{{ t.notes or '' }}</textarea></div>
+    <button class="btn ghost" type="submit">Saqlash</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Direktor paroli</h2>
+  <form method="post" action="{{ url_for('platform.tenant_reset_password', tid=t.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn danger" type="submit">Yangi vaqtinchalik parol berish</button>
+    <span class="small muted">Direktor parolini unutganda. Eski parol darhol ishlamay qoladi.</span>
+  </form>
+</div>
+{% endblock %}

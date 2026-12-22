@@ -79,7 +79,7 @@
     colEl.querySelector('.kanban-list').prepend(card);
     updateCounts();
     try {
-      await fetch(`/leads/${id}/status`, {
+      await fetch(`{{ request.script_root }}/leads/${id}/status`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': '{{ csrf_token() }}'},
         body: JSON.stringify({status: newStatus})

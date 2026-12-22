@@ -136,10 +136,26 @@ def generate_daily_summary(stats: dict) -> str:
     return llm_reply or fallback
 
 
+def _telegram_settings():
+    """Bot va chat. Ko'p markazli rejimda har markaz o'z chatini sozlamada beradi: markaz xabarlari
+    (qarzdorlar, kelmaganlar) boshqa markazga yoki platforma egasiga ketib qolmasligi kerak."""
+    import db as _db
+
+    t = _db.current_target()
+    if not (config.MULTI_TENANT and t and not t["key"].startswith("__")):
+        return config.TELEGRAM_BOT_TOKEN, config.TELEGRAM_CHAT_ID
+    try:
+        rows = _db.query("SELECT `key`, `value` FROM settings WHERE `key` IN ('telegram_bot_token', 'telegram_chat_id')")
+        vals = {r["key"]: (r["value"] or "").strip() for r in rows}
+    except Exception:
+        vals = {}
+    return vals.get("telegram_bot_token") or config.TELEGRAM_BOT_TOKEN, vals.get("telegram_chat_id", "")
+
+
 def send_telegram_message(text: str, chat_id: str | None = None) -> tuple[bool, str]:
     """Send notification to Telegram if bot token is configured."""
-    token = config.TELEGRAM_BOT_TOKEN
-    target = chat_id or config.TELEGRAM_CHAT_ID
+    token, default_chat = _telegram_settings()
+    target = chat_id or default_chat
     if not token or not target:
         return False, "Telegram bot token yoki chat ID sozlanmagan."
     try:

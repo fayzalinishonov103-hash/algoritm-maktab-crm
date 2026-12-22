@@ -13,9 +13,10 @@ import qrcode
 import qrcode.image.svg
 import pymysql
 from flask import (
-    Flask, abort, flash, jsonify, redirect, render_template,
+    Flask, abort, flash, g, jsonify, redirect, render_template,
     request, send_file, session, url_for
 )
+from flask.sessions import SecureCookieSessionInterface
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -25,6 +26,8 @@ import finance
 import ledger
 import backup as backup_mod
 import db as db_module
+import subscription
+import tenants
 from db import execute, health_check, init_db, is_sqlite, query, transaction
 from schema import seed_initial_data, migrate_schema
 from agents.ai_agent import analyze_lead, answer_school_question, generate_daily_summary, send_telegram_message
@@ -42,45 +45,213 @@ os.makedirs(config.UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(os.path.join(os.path.dirname(__file__), "backups"), exist_ok=True)
 os.makedirs(os.path.join(os.path.dirname(__file__), "logs"), exist_ok=True)
 
-_DB_READY = False
 # Guruhdagi o'quvchi holatlari (faqat shular qabul qilinadi)
 ENROLLMENT_STATUSES = ("active", "paused", "completed", "dropped")
 
+# Ko'p markazli rejimda har markaz bazasi alohida tayyorlanadi (kalit: markaz manzili, oddiy rejimda None)
+_READY_KEYS = set()
+_READY_LOCK = threading.Lock()
+_BG_STARTED = False
+_TENANT_PATH_RE = re.compile(r"^/m/([a-z0-9-]{3,30})(/.*)?$")
+
+
+class TenantMiddleware:
+    """Markazni so'rov boshida aniqlaydi: /m/<manzil>/... yoki <manzil>.BASE_DOMAIN.
+
+    /m/<manzil> ko'rinishida SCRIPT_NAME o'rnatiladi, shuning uchun url_for havolalari ham
+    o'sha markaz ichida qoladi. Sessiya cookie'si ham shu yerda aniqlangan markazga bog'lanadi.
+    """
+
+    def __init__(self, wsgi):
+        self.wsgi = wsgi
+
+    def __call__(self, environ, start_response):
+        environ["algoritm.tenant"] = None
+        if config.MULTI_TENANT:
+            m = _TENANT_PATH_RE.match(environ.get("PATH_INFO") or "")
+            if m:
+                environ["algoritm.tenant"] = m.group(1)
+                environ["SCRIPT_NAME"] = (environ.get("SCRIPT_NAME") or "").rstrip("/") + f"/m/{m.group(1)}"
+                environ["PATH_INFO"] = m.group(2) or "/"
+            else:
+                try:
+                    environ["algoritm.tenant"] = tenants.slug_from_host(environ.get("HTTP_HOST"))
+                except Exception:
+                    environ["algoritm.tenant"] = None
+        return self.wsgi(environ, start_response)
+
+
+class TenantSessionInterface(SecureCookieSessionInterface):
+    """Har markazga alohida cookie nomi va yo'li: bir markazning sessiyasi boshqasiga o'tmaydi."""
+
+    def get_cookie_name(self, app):
+        if config.MULTI_TENANT:
+            slug = request.environ.get("algoritm.tenant")
+            return f"s_{slug}" if slug else "s_platforma"
+        return super().get_cookie_name(app)
+
+    def get_cookie_path(self, app):
+        if config.MULTI_TENANT and request.environ.get("algoritm.tenant"):
+            return (request.script_root or "") + "/"
+        return super().get_cookie_path(app)
+
+
+app.wsgi_app = TenantMiddleware(app.wsgi_app)
+app.session_interface = TenantSessionInterface()
+
+
+def current_tenant():
+    return g.get("tenant")
+
 
 def ensure_ready():
-    global _DB_READY
-    if _DB_READY:
+    """Joriy bazani tayyorlaydi (jadvallar, migratsiya, hisob daftari). Har baza uchun bir marta."""
+    t = db_module.current_target()
+    key = t["key"] if t else None
+    if key in _READY_KEYS:
+        return True
+    with _READY_LOCK:
+        if key in _READY_KEYS:
+            return True
+        try:
+            init_db()
+            migrate_schema()
+            seed_initial_data()
+            ledger.backfill_once()
+            _READY_KEYS.add(key)
+        except Exception as e:
+            print(f"[DB INIT XATOSI] {key or ''} {e}", flush=True)
+            return False
+    if os.getenv("RENDER") and is_sqlite() and not db_module.sqlite_path().startswith("/var/data"):
+        print(
+            "[OGOHLANTIRISH] SQLite vaqtinchalik diskda: qayta deploy yoki restartda barcha "
+            "ma'lumotlar o'chadi. render.yaml dagi izohga qarang.",
+            flush=True,
+        )
+    _start_background()
+    return True
+
+
+def _start_background():
+    global _BG_STARTED
+    if _BG_STARTED or os.getenv("ALGORITM_TESTING"):
         return
-    try:
-        init_db()
-        migrate_schema()
-        seed_initial_data()
-        ledger.backfill_once()
-        _DB_READY = True
-        if not os.getenv("ALGORITM_TESTING"):
-            backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg))
-        if os.getenv("RENDER") and is_sqlite() and not config.SQLITE_PATH.startswith("/var/data"):
-            print(
-                "[OGOHLANTIRISH] SQLite vaqtinchalik diskda: qayta deploy yoki restartda barcha "
-                "ma'lumotlar o'chadi. render.yaml dagi izohga qarang.",
-                flush=True,
-            )
-    except Exception as e:
-        print(f"[DB INIT XATOSI] {e}", flush=True)
+    _BG_STARTED = True
+    if not config.MULTI_TENANT:
+        backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg))
+        return
+
+    def platform_notify(msg):
+        with db_module.use_target(tenants.platform_target()):
+            send_telegram_message(msg, chat_id=config.PLATFORM_TELEGRAM_CHAT_ID or None)
+
+    backup_mod.start_scheduler(
+        notify=platform_notify,
+        targets=lambda: [tenants.tenant_target(t["slug"]) for t in tenants.all_tenants() if t["status"] != "archived"],
+        on_done=tenants.note_backup,
+        extra=lambda: tenants.daily_notices(platform_notify, _tenant_notify),
+    )
+
+
+def _tenant_notify(slug, text):
+    """Markaz direktoriga xabar (markazning o'z Telegram chatiga)."""
+    with db_module.use_target(tenants.tenant_target(slug)):
+        return send_telegram_message(text)
+
+
+def _resolve_tenant():
+    """So'rov qaysi bazaga tegishli ekanini belgilaydi. Ko'p markazli rejimda markaz topilmasa,
+    faqat egasining paneli va bosh sahifa ochiladi (oddiy baza hech qachon ishlatilmaydi)."""
+    g.tenant = None
+    g.platform_mode = False
+    if not config.MULTI_TENANT:
+        return None
+    slug = request.environ.get("algoritm.tenant")
+    tenants.ensure_platform()
+    if not slug:
+        g.platform_mode = True
+        g._db_token = db_module.set_target(tenants.platform_target())
+        return None
+    t = tenants.get(slug)
+    if not t or t["status"] == "archived":
+        g._db_token = db_module.set_target(tenants.platform_target())
+        abort(404)
+    g.tenant = t
+    g._db_token = db_module.set_target(tenants.tenant_target(slug))
+    return t
+
+
+@app.teardown_request
+def _reset_db_target(exc=None):
+    token = g.pop("_db_token", None)
+    if token is not None:
+        try:
+            db_module.reset_target(token)
+        except ValueError:
+            pass
+
+
+_PLATFORM_OPEN = ("static", "health", "landing")
+
+
+def _subscription_gate():
+    """Obuna holatiga qarab: ogohlantirish, faqat ko'rish yoki yopiq rejim."""
+    t = current_tenant()
+    if not t:
+        return None
+    st = subscription.state(t)
+    g.sub = st
+    ep = request.endpoint or ""
+    user = session.get("user")
+    if st["login_blocked"]:
+        if user and user.get("role") != "admin":
+            session.clear()
+            flash("Markaz obunasi to'xtatilgan. Direktorga murojaat qiling.", "error")
+            return redirect(url_for("login"))
+        admin_ok = user and (ep in ("reports", "profile", "subscription_info") or request.path.startswith("/reports/"))
+        if ep in ("login", "logout", "static", "health") or admin_ok:
+            if request.method == "POST" and ep not in ("login", "profile"):
+                abort(403)
+            return None
+        return redirect(url_for("subscription_info" if user else "login"))
+    if st["write_blocked"] and request.method == "POST" and ep not in ("login", "profile"):
+        if request.is_json or request.path.startswith("/api/") or request.headers.get("X-CSRF-Token"):
+            return jsonify({"ok": False, "error": st["message"]}), 403
+        flash(st["message"], "error")
+        return redirect(request.referrer or url_for("dashboard"))
+    return None
 
 
 @app.before_request
 def before_req():
-    ensure_ready()
+    _resolve_tenant()
+    if g.platform_mode:
+        ep = request.endpoint or ""
+        if request.path == "/":
+            return redirect(url_for("landing"))
+        if not (ep in _PLATFORM_OPEN or ep.startswith("platform.")):
+            abort(404)
+    else:
+        ensure_ready()
     if request.method == "POST":
         token = session.get("_csrf")
         req_token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
         if not token or req_token != token:
             abort(403, "CSRF token noto'g'ri yoki muddati tugagan.")
+    if g.platform_mode:
+        return None
+
+    # Sessiya boshqa markazga tegishli bo'lsa (cookie ko'chirilgan bo'lsa ham) bekor qilinadi
+    if session.get("user") and session.get("t") != (current_tenant() or {}).get("slug"):
+        session.clear()
 
     user = session.get("user")
     if user and request.endpoint not in ("static", "health"):
         user = _refresh_session_user(user)
+    gate = _subscription_gate()
+    if gate is not None:
+        return gate
+    user = session.get("user")
     if user and user.get("must_change_password") and request.endpoint not in ("profile", "logout", "static", "health"):
         if request.method == "GET":
             flash("Xavfsizlik uchun avval parolingizni almashtiring.", "error")
@@ -177,6 +348,14 @@ def _as_datetime(val):
         return None
 
 
+def _upload_dir():
+    """Vaqtinchalik yuklangan fayllar: ko'p markazli rejimda har markazga alohida papka."""
+    t = current_tenant()
+    path = os.path.join(config.UPLOAD_FOLDER, t["slug"]) if t else config.UPLOAD_FOLDER
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 def get_csrf_token():
     if "_csrf" not in session:
         session["_csrf"] = secrets.token_hex(24)
@@ -222,10 +401,14 @@ def inject_globals():
         "school_address": config.SCHOOL_ADDRESS,
         "footer_text": f"{config.SCHOOL_NAME} CRM",
     }
+    if g.get("platform_mode"):
+        return {"site": site, "csrf_token": get_csrf_token, "new_form_token": lambda: secrets.token_hex(16),
+                "today_str": date.today().isoformat(), "platform_mode": True}
     try:
         rows = query("SELECT `key`, `value` FROM settings")
         for r in rows:
-            site[r["key"]] = r["value"]
+            if r["key"] != "telegram_bot_token":
+                site[r["key"]] = r["value"]
     except Exception:
         pass
 
@@ -251,7 +434,44 @@ def inject_globals():
         "demo_passwords": config.SEED_DEMO_PASSWORDS,
         "db_fallback_warning": bool(db_module.DB_FALLBACK_REASON) and (session.get("user") or {}).get("role") == "admin",
         "today_str": date.today().isoformat(),
+        "tenant": current_tenant(),
+        "sub_banner": _subscription_banner(),
     }
+
+
+_COUNT_CACHE = {}  # markaz -> (vaqt, faol o'quvchilar soni)
+
+
+def _subscription_banner():
+    """Obuna ogohlantirishi va tarif limiti (faqat ko'p markazli rejimda)."""
+    t, st, user = current_tenant(), g.get("sub"), session.get("user") or {}
+    if not t or not st or not user:
+        return None
+    role = user.get("role")
+    out = {"level": st["level"], "message": "", "limit": ""}
+    if st["level"] in ("readonly", "closed", "suspended"):
+        out["message"] = st["message"]
+    elif st["level"] in ("due_soon", "grace") and role in ("admin", "accountant"):
+        out["message"] = st["message"]
+    if role == "admin":
+        now = time.time()
+        cached = _COUNT_CACHE.get(t["slug"])
+        if not cached or now - cached[0] > 300:
+            row = query("SELECT COUNT(*) AS c FROM students WHERE status = 'active'", one=True)
+            cached = (now, int(row["c"]) if row else 0)
+            _COUNT_CACHE[t["slug"]] = cached
+        count = cached[1]
+        try:
+            plans = tenants.plans()
+        except Exception:
+            plans = []
+        plan = next((p for p in plans if p["code"] == t["plan_code"]), None)
+        if subscription.over_limit(plan, count):
+            nxt = subscription.plan_for_students(plans, count)
+            extra = f" Keyingi oydan «{nxt['name']}» tarifi ({money_filter(nxt['price_month'])} so'm) hisoblanadi." if nxt else ""
+            out["limit"] = (f"Faol o'quvchilar {count} ta, «{plan['name']}» tarifi limiti {plan['max_students']} ta. "
+                            f"Tizim ishlashda davom etadi.{extra}")
+    return out if (out["message"] or out["limit"]) else None
 
 
 def login_required(roles=None):
@@ -351,15 +571,20 @@ def login():
             return render_template("login.html"), 429
 
         if check_password_hash(user["password_hash"], password):
+            sub = g.get("sub")
+            if sub and sub["login_blocked"] and user["role"] != "admin":
+                flash("Markaz obunasi to'xtatilgan: hozir faqat direktor kira oladi.", "error")
+                return render_template("login.html"), 403
             _clear_rate_limit("login_ip", ip)
             execute("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = %s", (user["id"],))
             next_url = request.args.get("next")
             session.clear()  # kirishdan oldingi sessiya ma'lumotlari (session fixation) qolmasin
             session.permanent = True
             session["user"] = _session_user(user)
+            session["t"] = (current_tenant() or {}).get("slug")
             log_audit("login", "user", user["id"], f"{username} tizimga kirdi")
             if next_url and next_url.startswith("/") and not next_url.startswith(("//", "/\\")):
-                return redirect(next_url)
+                return redirect(request.script_root + next_url)
             if user["role"] == "teacher":
                 return redirect(url_for("my_groups"))
             return redirect(url_for("dashboard"))
@@ -995,7 +1220,7 @@ def students_import():
         cid = request.form.get("confirm_id", "")
         if not re.fullmatch(r"[0-9a-f]{32}", cid):
             abort(400)
-        path = os.path.join(config.UPLOAD_FOLDER, f"import_{cid}.json")
+        path = os.path.join(_upload_dir(), f"import_{cid}.json")
         if not os.path.exists(path):
             flash("Import muddati o'tgan, faylni qayta yuklang.", "error")
             return redirect(url_for("students_import"))
@@ -1035,7 +1260,7 @@ def students_import():
             flash("Faylni o'qib bo'lmadi. Shablondan foydalaning.", "error")
             return redirect(url_for("students_import"))
         cid = secrets.token_hex(16)
-        with open(os.path.join(config.UPLOAD_FOLDER, f"import_{cid}.json"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(_upload_dir(), f"import_{cid}.json"), "w", encoding="utf-8") as fh:
             _json.dump({"user_id": session["user"]["id"], "rows": rows}, fh, ensure_ascii=False)
         ok = sum(1 for r in rows if not r["errors"])
         return render_template("import_students.html", rows=rows, confirm_id=cid, ok_count=ok)
@@ -2968,7 +3193,12 @@ def backup_download(name):
 @login_required(["admin"])
 def settings_page():
     if request.method == "POST":
-        for key in ("school_name", "school_subtitle", "school_phone", "school_address", "footer_text"):
+        keys = ["school_name", "school_subtitle", "school_phone", "school_address", "footer_text"]
+        if config.MULTI_TENANT:
+            keys.append("telegram_chat_id")
+            if request.form.get("telegram_bot_token", "").strip():
+                keys.append("telegram_bot_token")  # bo'sh qoldirilsa, eskisi o'zgarmaydi
+        for key in keys:
             val = request.form.get(key, "").strip()
             execute(
                 "INSERT INTO settings (`key`, `value`) VALUES (%s, %s) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",
@@ -2976,7 +3206,7 @@ def settings_page():
             )
         flash("Sozlamalar saqlandi.", "success")
         return redirect(url_for("settings_page"))
-    return render_template("settings.html")
+    return render_template("settings.html", multi_tenant=config.MULTI_TENANT)
 
 
 @app.route("/search")
@@ -3177,7 +3407,47 @@ def _ai_context():
 
 @app.route("/health")
 def health():
-    return jsonify({"ok": health_check(), "school": config.SCHOOL_NAME})
+    return jsonify({"ok": health_check(), "school": school_name() if current_tenant() else config.SCHOOL_NAME})
+
+
+@app.route("/obuna")
+@login_required(roles=["admin", "accountant"])
+def subscription_info():
+    t = current_tenant()
+    if not t:
+        abort(404)
+    plans = tenants.plans(only_active=True)
+    count = tenants.count_active_students(t["slug"])
+    return render_template(
+        "subscription.html",
+        t=t, st=g.get("sub") or subscription.state(t), plans=plans, count=count,
+        plan=next((p for p in tenants.plans() if p["code"] == t["plan_code"]), None),
+        suggested=subscription.plan_for_students(plans, count),
+        payments=[p for p in tenants.payments(t["id"]) if not p["voided"]],
+        contact=config.PLATFORM_CONTACT,
+    )
+
+
+@app.route("/kirish", methods=["GET", "POST"])
+def landing():
+    """Ko'p markazli rejimdagi bosh sahifa: markaz manzilini kiritib, o'z saytiga o'tish."""
+    if not g.get("platform_mode"):
+        return redirect(url_for("login"))
+    slug = (request.values.get("markaz") or "").strip().lower()
+    if slug:
+        if tenants.SLUG_RE.match(slug) and tenants.get(slug):
+            return redirect(f"{request.script_root}/m/{slug}/login")
+        flash("Bunday markaz topilmadi. Manzilni tekshiring.", "error")
+    return render_template("platform/landing.html")
+
+
+import platform_panel  # noqa: E402  (egasining paneli: /platform)
+
+app.register_blueprint(platform_panel.bp)
+
+if config.MULTI_TENANT:
+    # Ko'p markazli rejimda zaxira va obuna eslatmalari saytga hech kim kirmasa ham ishlashi kerak
+    _start_background()
 
 
 if __name__ == "__main__":

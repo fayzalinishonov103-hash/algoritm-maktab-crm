@@ -5,4 +5,5 @@
   <a class="{{ 'on' if ep == 'users' }}" href="{{ url_for('users') }}">🛡️ Xodimlar</a>
   <a class="{{ 'on' if ep == 'audit' }}" href="{{ url_for('audit') }}">📑 Audit jurnal</a>
   <a class="{{ 'on' if ep == 'backup' }}" href="{{ url_for('backup') }}">☁️ Zaxira nusxa</a>
+  {% if tenant %}<a class="{{ 'on' if ep == 'subscription_info' }}" href="{{ url_for('subscription_info') }}">💳 Obuna</a>{% endif %}
 </div>

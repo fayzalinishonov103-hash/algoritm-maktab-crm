@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Obuna{% endblock %}
+{% block content %}
+{% if session.get('user', {}).get('role') == 'admin' and not st.login_blocked %}{% include "_admin_tabs.html" %}{% endif %}
+<div class="head-row"><h1>Obuna</h1></div>
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Holat</div><div class="val" style="font-size:18px;">{{ st.label }}</div>
+    <div class="sub">{% if st.days_left is not none %}{{ st.days_left }} kun qoldi{% elif st.days_over %}{{ st.days_over }} kun o'tdi{% endif %}</div></div>
+  <div class="kpi"><div class="lbl">Tugash sanasi</div><div class="val" style="font-size:18px;">{{ st.expires.strftime('%d.%m.%Y') if st.expires else '—' }}</div></div>
+  <div class="kpi"><div class="lbl">Tarif</div><div class="val" style="font-size:18px;">{{ plan.name if plan else t.plan_code }}</div>
+    <div class="sub">{{ (plan.price_month if plan else 0)|money }} so'm / oy{% if plan and plan.max_students %}, {{ plan.max_students }} faol o'quvchigacha{% endif %}</div></div>
+  <div class="kpi"><div class="lbl">Faol o'quvchilar</div><div class="val" style="font-size:18px;">{{ count }}</div>
+    <div class="sub">{% if suggested and plan and suggested.code != plan.code %}Mos tarif: {{ suggested.name }}{% endif %}</div></div>
+</div>
+{% if st.message %}<div class="card"><p style="margin:0;">{{ st.message }}</p></div>{% endif %}
+{% if st.login_blocked %}
+<div class="card">
+  <h2>Ma'lumotlaringizni yuklab olish</h2>
+  <p>To'lov qilinmaguncha xodimlar kira olmaydi, ammo barcha ma'lumotlar saqlanadi va Excel'ga yuklab olish ochiq.</p>
+  <a class="btn primary" href="{{ url_for('reports') }}">Excel hisobotlar</a>
+</div>
+{% endif %}
+<div class="card">
+  <h2>Qanday to'lanadi</h2>
+  <p>Obuna oyma-oy yoki oldindan bir necha oyga to'lanadi. To'lov tushgach, tizim darhol to'liq ochiladi.{% if contact %} To'lov va savollar uchun: <b>{{ contact }}</b>.{% endif %}</p>
+  <table>
+    <thead><tr><th>Tarif</th><th>Faol o'quvchi</th><th>Oyiga, so'm</th></tr></thead>
+    <tbody>
+      {% for p in plans %}<tr><td>{{ p.name }}</td><td>{{ (p.max_students ~ ' gacha') if p.max_students else 'cheklanmagan' }}</td><td>{{ p.price_month|money if p.price_month else 'kelishuv' }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="card">
+  <h2>To'lovlar</h2>
+  {% if payments %}
+  <table>
+    <thead><tr><th>Davr</th><th>Oy</th><th>Summa</th></tr></thead>
+    <tbody>{% for p in payments %}<tr><td>{{ p.period_from }} — {{ p.period_to }}</td><td>{{ p.months }}</td><td>{{ p.amount|money }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p style="margin:0;">Hali to'lov yo'q{% if st.level in ('trial', 'due_soon') %}: bepul sinov davri{% endif %}.</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "platform/base.html" %}
+{% block title %}Panelga kirish{% endblock %}
+{% block content %}
+<div class="card" style="max-width:380px;margin:60px auto;">
+  <h1>Panelga kirish</h1>
+  {% if disabled %}
+  <p class="bad-text">Panel o'chirilgan: serverda <code>PLATFORM_ADMIN_PASSWORD</code> o'rnatilmagan.</p>
+  {% else %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fg"><label>Login</label><input name="username" required autofocus autocomplete="username"></div>
+    <div class="fg"><label>Parol</label><input name="password" type="password" required autocomplete="current-password"></div>
+    <button class="btn" type="submit">Kirish</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

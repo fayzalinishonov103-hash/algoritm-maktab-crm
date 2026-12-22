@@ -1,0 +1,43 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>Markazlar</h1>
+<div class="stats">
+  <div class="stat"><b>{{ stats.total }}</b><span>Markazlar</span></div>
+  <div class="stat"><b>{{ stats.paying }}</b><span>To'lovchi</span></div>
+  <div class="stat"><b>{{ stats.trial }}</b><span>Sinovda</span></div>
+  <div class="stat"><b class="{{ 'bad-text' if stats.problem }}">{{ stats.problem }}</b><span>Muddati o'tgan</span></div>
+  <div class="stat"><b>{{ stats.mrr|money }}</b><span>Oylik daromad, so'm (tarif bo'yicha)</span></div>
+  <div class="stat"><b>{{ stats.students }}</b><span>Faol o'quvchilar jami</span></div>
+</div>
+<div class="card">
+  <form method="get" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+    <label class="small muted">Holat:</label>
+    <select name="holat" style="width:auto;" onchange="this.form.submit()">
+      <option value="">Hammasi</option>
+      {% for code, label in levels.items() %}<option value="{{ code }}" {{ 'selected' if holat == code }}>{{ label }}</option>{% endfor %}
+    </select>
+  </form>
+  {% if rows %}
+  <table>
+    <tr><th>Markaz</th><th>Tarif</th><th class="num">O'quvchi</th><th>Holat</th><th>Muddat</th><th>Oxirgi zaxira</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('platform.tenant_view', tid=r.id) }}"><b>{{ r.name }}</b></a><br>
+        <span class="small muted">{{ r.url }}</span></td>
+      <td>{{ r.plan.name if r.plan else r.plan_code }}
+        {% if r.over_limit %}<br><span class="small warn-text">limitdan oshgan{% if r.suggested %}: «{{ r.suggested.name }}»{% endif %}</span>{% endif %}</td>
+      <td class="num">{{ r.active_students }}{% if r.plan and r.plan.max_students %}<span class="muted"> / {{ r.plan.max_students }}</span>{% endif %}</td>
+      <td><span class="badge lv-{{ r.st.level }}">{{ r.st.label }}</span>
+        {% if r.st.delete_warning %}<br><span class="small bad-text">{{ r.st.days_over }} kundan beri to'lanmagan</span>{% endif %}</td>
+      <td>{{ r.st.expires.strftime('%d.%m.%Y') if r.st.expires else '—' }}<br>
+        <span class="small muted">{% if r.st.days_left is not none %}{{ r.st.days_left }} kun qoldi{% elif r.st.days_over %}{{ r.st.days_over }} kun o'tdi{% endif %}</span></td>
+      <td class="small">{% if r.last_backup_at %}{{ r.last_backup_at|string|truncate(16, True, '') }}
+        {% if r.last_backup_ok == 0 %}<span class="bad-text">xato</span>{% endif %}{% else %}<span class="muted">hali yo'q</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">Hali markaz yo'q. <a href="{{ url_for('platform.tenant_new') }}">Birinchisini oching</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

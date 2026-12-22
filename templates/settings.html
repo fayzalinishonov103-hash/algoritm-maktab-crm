@@ -13,6 +13,12 @@
       <div class="fg"><label>Manzil</label><input name="school_address" value="{{ site.school_address }}"></div>
     </div>
     <div class="fg"><label>Footer matni</label><input name="footer_text" value="{{ site.footer_text }}"></div>
+    {% if multi_tenant %}
+    <div class="grid-2">
+      <div class="fg"><label>Telegram chat ID (xabarlar markazingiz chatiga boradi)</label><input name="telegram_chat_id" value="{{ site.telegram_chat_id or '' }}" placeholder="-100..."></div>
+      <div class="fg"><label>O'z Telegram botingiz tokeni (ixtiyoriy, bo'sh qolsa o'zgarmaydi)</label><input name="telegram_bot_token" type="password" autocomplete="off" placeholder="saqlangan bo'lsa ko'rsatilmaydi"></div>
+    </div>
+    {% endif %}
     <button class="btn primary">Saqlash</button>
   </form>
 </div>
