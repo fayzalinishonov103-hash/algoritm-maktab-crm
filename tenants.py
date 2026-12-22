@@ -80,6 +80,18 @@ CREATE TABLE IF NOT EXISTS platform_log (
     details TEXT NULL,
     ip_address VARCHAR(60) NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS product_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    center_name VARCHAR(200) NOT NULL,
+    phone VARCHAR(50) NOT NULL,
+    city VARCHAR(100) DEFAULT '',
+    students VARCHAR(30) DEFAULT '',
+    note VARCHAR(1000) DEFAULT '',
+    status VARCHAR(20) NOT NULL DEFAULT 'yangi',
+    ip_address VARCHAR(60) DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 """
 
@@ -133,6 +145,18 @@ CREATE TABLE IF NOT EXISTS platform_log (
     action TEXT NOT NULL,
     details TEXT NULL,
     ip_address TEXT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS product_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    full_name TEXT NOT NULL,
+    center_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    city TEXT DEFAULT '',
+    students TEXT DEFAULT '',
+    note TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'yangi',
+    ip_address TEXT DEFAULT '',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 )
 """

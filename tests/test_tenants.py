@@ -139,7 +139,13 @@ def _set_dates(slug, trial=None, paid=None):
 def test_root_and_panel_access(mt):
     c = mt.app.test_client()
     r = c.get("/")
-    assert r.status_code == 302 and "/kirish" in r.headers["Location"]
+    page = r.get_data(as_text=True)
+    assert r.status_code == 200 and "14 kunlik bepul sinovga ariza" in page and "199 000" in page
+    assert "/kirish" in page  # markazga kirish havolasi
+    # Ariza platforma bazasiga tushadi va panelda ko'rinadi
+    c.post("/", data={"full_name": "Sardor", "center_name": "Bilim markazi", "phone": "+998 90 123 45 67",
+                      "students": "100–300", "csrf_token": csrf(c)})
+    assert c.post("/", data={"full_name": "x"}).status_code == 403  # CSRF'siz emas
     assert c.get("/students").status_code == 404  # oddiy baza ko'p markazli rejimda ochilmaydi
     assert c.get("/m/yoqmarkaz/login").status_code == 404
     r = c.get("/platform/")
@@ -149,6 +155,7 @@ def test_root_and_panel_access(mt):
     assert "noto&#39;g&#39;ri" in r.get_data(as_text=True) or "noto'g'ri" in r.get_data(as_text=True)
     assert owner_login(c).status_code == 302
     assert c.get("/platform/").status_code == 200
+    assert "Bilim markazi" in c.get("/platform/requests").get_data(as_text=True)
 
 
 def test_tenants_are_isolated(mt):

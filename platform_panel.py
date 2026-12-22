@@ -245,3 +245,10 @@ def plans():
             flash(str(e) if isinstance(e, tenants.TenantError) else "Raqamlar noto'g'ri.", "error")
         return redirect(url_for("platform.plans"))
     return render_template("platform/plans.html", plans=tenants.plans(), yearly_free=config.YEARLY_FREE_MONTHS)
+
+
+@bp.route("/requests")
+@owner_required
+def requests_list():
+    rows = tenants._pq("SELECT * FROM product_requests ORDER BY id DESC LIMIT 300")
+    return render_template("platform/requests.html", rows=rows)

@@ -243,7 +243,10 @@ def before_req():
     if g.platform_mode:
         ep = request.endpoint or ""
         if request.path == "/":
-            return redirect(url_for("landing"))
+            # Asosiy manzilda mahsulotni tanishtiruvchi sahifa (ariza formasi ham shu yerga yuboriladi)
+            if request.method == "POST" and (not session.get("_csrf") or request.form.get("csrf_token") != session.get("_csrf")):
+                abort(403, "CSRF token noto'g'ri yoki muddati tugagan.")
+            return product_page()
         if not (ep in _PLATFORM_OPEN or ep.startswith("platform.")):
             abort(404)
     else:
@@ -3650,6 +3653,65 @@ def landing():
             return redirect(f"{request.script_root}/m/{slug}/login")
         flash("Bunday markaz topilmadi. Manzilni tekshiring.", "error")
     return render_template("platform/landing.html")
+
+
+_REQ_LOCK = threading.Lock()
+_REQ_HITS = {}
+
+
+@app.route("/tanishuv", methods=["GET", "POST"])
+def product_page():
+    """Mahsulotni tanishtiruvchi ochiq sahifa va sinovga ariza. Ko'p markazli rejimda bosh sahifa."""
+    if current_tenant():
+        abort(404)  # markaz saytida emas, faqat asosiy manzilda
+    if request.method == "POST":
+        f = request.form
+        ip = request.remote_addr or "?"
+        now = time.time()
+        with _REQ_LOCK:
+            hits = [t for t in _REQ_HITS.get(ip, []) if t > now - 3600]
+            _REQ_HITS[ip] = hits + [now]
+        if f.get("website"):  # bot to'ldiradigan yashirin maydon
+            flash("Rahmat! Arizangiz qabul qilindi.", "success")
+            return redirect(request.script_root + request.path + "#ariza")
+        name, center, phone = (f.get("full_name") or "").strip(), (f.get("center_name") or "").strip(), (f.get("phone") or "").strip()
+        if len(hits) >= 5:
+            flash("Juda ko'p ariza. Birozdan keyin urinib ko'ring yoki qo'ng'iroq qiling.", "error")
+        elif not name or not center or len(re.sub(r"\D", "", phone)) < 7:
+            flash("Ism, markaz nomi va telefonni to'liq kiriting.", "error")
+        else:
+            execute(
+                "INSERT INTO product_requests (full_name, center_name, phone, city, students, note, ip_address) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (name[:150], center[:200], phone[:50], (f.get("city") or "")[:100], (f.get("students") or "")[:30],
+                 (f.get("note") or "")[:1000], ip[:60]),
+            )
+            msg = (f"🆕 Sinovga ariza: <b>{html_escape(center)}</b>\n{html_escape(name)}, {html_escape(phone)}\n"
+                   f"{html_escape(f.get('city') or '')} · {html_escape(f.get('students') or '')}\n{html_escape(f.get('note') or '')}")
+            _notify(send_telegram_message, msg, config.PLATFORM_TELEGRAM_CHAT_ID or None)
+            flash("Rahmat! Arizangiz qabul qilindi, bir ish kunida qo'ng'iroq qilamiz.", "success")
+        return redirect(request.script_root + request.path + "#ariza")
+    if g.get("platform_mode"):
+        plans = [p for p in tenants.plans(only_active=True)]
+    else:
+        plans = [{"code": c, "name": n, "max_students": m, "price_month": pr} for c, n, m, pr, _ in tenants.DEFAULT_PLANS]
+    limits = [int(p["max_students"]) for p in plans if p.get("max_students")]
+    return render_template(
+        "landing/product.html", plans=plans, prev_limit=max(limits) if limits else 0,
+        product=config.PRODUCT_NAME, contact=config.PLATFORM_CONTACT, yearly_free=config.YEARLY_FREE_MONTHS,
+        year=date.today().year, form_action=request.script_root + request.path,
+        login_url=url_for("landing") if g.get("platform_mode") else url_for("login"),
+    )
+
+
+@app.route("/product-requests")
+@login_required(["admin"])
+def product_requests():
+    """Bitta markazli rejimda tanishtiruv sahifasidan kelgan arizalar."""
+    if current_tenant():
+        abort(404)
+    rows = query("SELECT * FROM product_requests ORDER BY id DESC LIMIT 200")
+    return render_template("product_requests.html", rows=rows)
 
 
 import platform_panel  # noqa: E402  (egasining paneli: /platform)
