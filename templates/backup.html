@@ -4,14 +4,44 @@
 {% include "_admin_tabs.html" %}
 <div class="head-row">
   <h1>Ma'lumotlar bazasi zaxira nusxasi</h1>
-  <a class="btn primary" href="{{ url_for('backup_download') }}">💾 Hozir zaxira nusxa olish (.sql)</a>
+  <form method="post" action="{{ url_for('backup_create') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn primary">💾 Hozir zaxira nusxa olish</button>
+  </form>
+</div>
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Avtomatik zaxira</div><div class="val" style="font-size:18px;">{{ 'Har kuni ' ~ backup_time if auto else "O'chirilgan" }}</div><div class="sub">{{ keep_days }} kun saqlanadi</div></div>
+  <div class="kpi"><div class="lbl">Serverdan tashqaridagi nusxa</div><div class="val" style="font-size:18px;">{{ 'Telegram' if offsite else "Yo'q" }}</div>
+    <div class="sub">{% if not offsite %}.env da TELEGRAM_BOT_TOKEN va TELEGRAM_CHAT_ID ni kiriting: har bir nusxa admin chatiga ham yuboriladi{% else %}Har bir tekshirilgan nusxa admin chatiga yuboriladi{% endif %}</div></div>
 </div>
 <div class="card">
   <h2>Saqlangan nusxalar</h2>
   {% if files %}
-  <ul>{% for f in files %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+  <table>
+    <thead><tr><th>Fayl</th><th>Sana</th><th>Hajmi</th><th>Qatorlar</th><th>Tekshiruv</th><th>Tashqarida</th><th>Amal</th></tr></thead>
+    <tbody>
+      {% for f in files %}
+      <tr>
+        <td><code>{{ f.name }}</code>{% if f.auto %} <span class="badge">avto</span>{% endif %}</td>
+        <td>{{ f.created }}</td>
+        <td>{{ f.size_kb }} KB</td>
+        <td>{{ f.total_rows if f.total_rows is defined else '—' }}</td>
+        <td>{% if f.verified is defined %}<span class="badge {{ 'ok' if f.verified else 'bad' }}">{{ f.verify_message }}</span><br><small>{{ f.verified_at }}</small>{% else %}—{% endif %}</td>
+        <td>{% if f.offsite %}<span class="badge ok">Telegram</span>{% elif f.offsite_message is defined %}<small>{{ f.offsite_message }}</small>{% else %}—{% endif %}</td>
+        <td style="display:flex;gap:5px;">
+          <a class="btn sm" href="{{ url_for('backup_download', name=f.name) }}">⬇ Yuklab olish</a>
+          <form method="post" action="{{ url_for('backup_verify', name=f.name) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm">Tiklab tekshirish</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
   {% else %}
   <p style="color:var(--muted);">Hali zaxira nusxalar yaratilmagan.</p>
   {% endif %}
+  <p style="color:var(--muted);font-size:13px;">"Tiklab tekshirish" nusxani vaqtinchalik bazaga tiklaydi va har bir jadvaldagi qatorlar sonini nusxa olingan paytdagi bilan solishtiradi. Asl baza o'zgarmaydi.</p>
 </div>
 {% endblock %}
