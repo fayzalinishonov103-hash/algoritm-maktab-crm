@@ -4,7 +4,7 @@
 <div class="login-split">
   <div class="login-hero">
     <div style="display:inline-flex;align-items:center;gap:12px;">
-      <div class="logo-mark" style="width:48px;height:48px;font-size:22px;">A</div>
+      {% with size=48, dark=False %}{% include "_brand_mark.html" %}{% endwith %}
       <span style="font-size:22px;font-weight:800;">{{ site.school_name }}</span>
     </div>
     <h1>Zamonaviy Ta'lim va Maktab Boshqaruvi</h1>

@@ -1,0 +1,3 @@
+{# Markaz nomi mahsulot nomi bilan bir xil bo'lsa EduForce belgisi, aks holda markaz nomining birinchi harfi #}
+{% if site.school_name == product %}<div class="logo-mark logo-img"{% if size %} style="width:{{ size }}px;height:{{ size }}px;"{% endif %}><img src="{{ url_for('static', filename='brand/belgi-toq-fon.svg' if dark else 'brand/belgi.svg') }}" alt=""></div>
+{% else %}<div class="logo-mark"{% if size %} style="width:{{ size }}px;height:{{ size }}px;font-size:{{ (size * 0.46) | int }}px;"{% endif %}>{{ (site.school_name or product)[:1] | upper }}</div>{% endif %}

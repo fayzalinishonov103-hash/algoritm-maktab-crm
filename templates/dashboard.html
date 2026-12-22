@@ -146,7 +146,7 @@
         {% for d in debtors %}
         <tr>
           <td><a href="{{ url_for('student_view', sid=d.id) }}">{{ d.full_name }}</a></td>
-          <td>{{ d.phone }}</td>
+          <td class="nowrap">{% if d.phone %}<a class="tel" href="tel:{{ d.phone|replace(' ', '')|replace('-', '') }}">{{ d.phone }}</a>{% endif %}</td>
           <td><span class="badge bad">{{ d.balance | money }} so'm</span></td>
         </tr>
         {% endfor %}

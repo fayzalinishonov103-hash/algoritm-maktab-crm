@@ -77,13 +77,13 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="lesson_date" value="{{ lesson_date }}">
     <table>
-      <thead><tr><th>O'quvchi</th><th>Telefon</th><th>Holat</th><th>Izoh</th></tr></thead>
+      <thead><tr><th>O'quvchi</th><th class="hide-sm">Telefon</th><th>Holat</th><th>Izoh</th></tr></thead>
       <tbody>
         {% for m in members %}
         {% set cur = existing.get(m.id) %}
         <tr>
           <td><strong>{{ m.full_name }}</strong></td>
-          <td>{{ m.phone }}</td>
+          <td class="nowrap hide-sm">{% if m.phone %}<a class="tel" href="tel:{{ m.phone|replace(' ', '')|replace('-', '') }}">{{ m.phone }}</a>{% endif %}</td>
           <td>
             <select name="status_{{ m.id }}" style="padding:6px 10px;border:var(--bd);border-radius:6px;">
               <option value="keldi" {{ 'selected' if not cur or cur.status=='keldi' }}>✅ Keldi</option>

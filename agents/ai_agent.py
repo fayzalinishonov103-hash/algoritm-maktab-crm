@@ -7,6 +7,11 @@ except ImportError:
 from config import config
 
 
+
+def _som(v):
+    """1234567 -> '1 234 567' (o'zbekcha yozilishi)."""
+    return f"{float(v or 0):,.0f}".replace(",", " ")
+
 def _school():
     """Markaz nomi: admin sozlamasidagi nom, bo'lmasa .env dagi SCHOOL_NAME."""
     try:
@@ -125,7 +130,7 @@ def generate_daily_summary(stats: dict) -> str:
         f"{_school()} bugungi xulosasi:\n"
         f"- Faol o'quvchilar: {stats.get('students_count', 0)} nafar\n"
         f"- Faol guruhlar: {stats.get('groups_count', 0)} ta\n"
-        f"- Bugungi tushum: {stats.get('today_income', 0):,.0f} so'm\n"
+        f"- Bugungi tushum: {_som(stats.get('today_income', 0))} so'm\n"
         f"- Qarzdorlar: {stats.get('debtors_count', 0)} nafar\n"
         f"- Yangi lidlar: {stats.get('new_leads', 0)} ta"
     )
@@ -192,9 +197,9 @@ def answer_school_question(question: str, ctx: dict) -> str:
         debtors = ctx.get("top_debtors", [])
         if not debtors:
             return "✅ Hozircha qarzdor o'quvchilar yo'q!"
-        lines = [f"⏰ Jami qarzdorlar: {ctx.get('debtors_count', 0)} nafar ({ctx.get('total_debt', 0):,.0f} so'm). Eng kattalari:"]
+        lines = [f"⏰ Jami qarzdorlar: {ctx.get('debtors_count', 0)} nafar ({_som(ctx.get('total_debt', 0))} so'm). Eng kattalari:"]
         for d in debtors[:5]:
-            lines.append(f"• {d['full_name']} ({d['phone']}): {abs(float(d['balance'])):,.0f} so'm")
+            lines.append(f"• {d['full_name']} ({d['phone']}): {_som(abs(float(d['balance'])))} so'm")
         return "\n".join(lines)
 
     if any(w in q for w in ("davomat", "kelma", "qoldir")):
@@ -217,7 +222,7 @@ def answer_school_question(question: str, ctx: dict) -> str:
             return (
                 f"✉️ Ota-onaga yuborish uchun tayyor xabar:\n"
                 f"\"Assalomu alaykum! {_school()} ma'muriyatidan eslatma: {d['full_name']}ning kurs to'lovi bo'yicha "
-                f"{abs(float(d['balance'])):,.0f} so'm qarzdorligi mavjud. Iltimos, o'z vaqtida to'lov qilishingizni so'raymiz.\""
+                f"{_som(abs(float(d['balance'])))} so'm qarzdorligi mavjud. Iltimos, o'z vaqtida to'lov qilishingizni so'raymiz.\""
             )
         return "✅ Hozirda qarzdorlik bo'yicha eslatma yuborishga ehtiyoj yo'q."
 
@@ -234,11 +239,11 @@ def answer_school_question(question: str, ctx: dict) -> str:
     if any(w in q for w in ("foyda", "tushum", "moliya", "pul", "xarajat", "kassa")):
         return (
             f"💰 Moliyaviy holat:\n"
-            f"• Bugungi tushum: {ctx.get('today_income', 0):,.0f} so'm\n"
-            f"• Shu oy tushumi: {ctx.get('month_income', 0):,.0f} so'm\n"
-            f"• Kutilayotgan oylik: {ctx.get('expected_monthly', 0):,.0f} so'm\n"
-            f"• Shu oy xarajatlari: {ctx.get('month_expenses', 0):,.0f} so'm\n"
-            f"• Sof foyda (umumiy): {ctx.get('net_profit', 0):,.0f} so'm"
+            f"• Bugungi tushum: {_som(ctx.get('today_income', 0))} so'm\n"
+            f"• Shu oy tushumi: {_som(ctx.get('month_income', 0))} so'm\n"
+            f"• Kutilayotgan oylik: {_som(ctx.get('expected_monthly', 0))} so'm\n"
+            f"• Shu oy xarajatlari: {_som(ctx.get('month_expenses', 0))} so'm\n"
+            f"• Sof foyda (umumiy): {_som(ctx.get('net_profit', 0))} so'm"
         )
 
     if any(w in q for w in ("lid", "murojaat", "yangi")):
@@ -254,6 +259,6 @@ def answer_school_question(question: str, ctx: dict) -> str:
 
     return (
         f"📊 Qisqacha holat: {ctx.get('students_count', 0)} o'quvchi, {ctx.get('groups_count', 0)} guruh, "
-        f"bugungi tushum {ctx.get('today_income', 0):,.0f} so'm, qarzdorlar {ctx.get('debtors_count', 0)} nafar.\n"
+        f"bugungi tushum {_som(ctx.get('today_income', 0))} so'm, qarzdorlar {ctx.get('debtors_count', 0)} nafar.\n"
         "Savolni aniqroq bering (masalan: 'Qarzdorlar kimlar?', 'Bugungi darslar', 'Oylik foyda qancha?')."
     )

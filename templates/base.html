@@ -33,7 +33,7 @@
   {% if session.user %}
   <aside class="side">
     <a class="logo" href="{{ url_for('my_groups' if role == 'teacher' else 'dashboard') }}">
-      <div class="logo-mark">A</div>
+      {% with size=None, dark=False %}{% include "_brand_mark.html" %}{% endwith %}
       <span>{{ site.school_name }}<small>{{ site.school_subtitle }}</small></span>
     </a>
     <nav class="menu">
@@ -117,7 +117,7 @@
 
     {% if session.user %}
     <footer class="footer">
-      <div><strong>{{ site.school_name }}</strong> · {{ site.footer_text }}</div>
+      <div><strong>{{ site.school_name }}</strong>{% if site.footer_text and site.footer_text != site.school_name ~ " CRM" %} · {{ site.footer_text }}{% endif %}{% if site.school_name != product %} · <span style="opacity:.7;">{{ product }} tizimida</span>{% endif %}</div>
       <div>{{ site.school_phone }} · {{ site.school_address }}</div>
     </footer>
     {% endif %}

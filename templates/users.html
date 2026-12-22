@@ -23,7 +23,7 @@
     <thead><tr><th>Login</th><th>Ism Familiya</th><th>Rol</th><th>Filial</th><th>Telefon</th></tr></thead>
     <tbody>
       {% for u in users %}
-      <tr><td><code>{{ u.username }}</code></td><td>{{ u.full_name }}</td><td><span class="badge info">{{ role_label.get(u.role, u.role) }}</span></td><td>{{ u.branch_name or 'Barchasi' }}</td><td>{{ u.phone }}</td></tr>
+      <tr><td><code>{{ u.username }}</code></td><td>{{ u.full_name }}</td><td><span class="badge info">{{ role_label.get(u.role, u.role) }}</span></td><td>{{ u.branch_name or 'Barchasi' }}</td><td class="nowrap">{% if u.phone %}<a class="tel" href="tel:{{ u.phone|replace(' ', '')|replace('-', '') }}">{{ u.phone }}</a>{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

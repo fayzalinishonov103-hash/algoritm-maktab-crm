@@ -570,6 +570,10 @@ def log_audit(action, entity_type="", entity_id=None, details=""):
         pass
 
 
+def _som(v):
+    return f"{float(v or 0):,.0f}".replace(",", " ")
+
+
 def branch_filter_sql(alias=""):
     user = session.get("user") or {}
     role = user.get("role")
@@ -1402,7 +1406,11 @@ def my_groups():
         "WHERE g.teacher_id = %s ORDER BY g.id DESC",
         (tid,),
     )
-    return render_template("my_groups.html", groups=rows)
+    today_abbr = ["Du", "Se", "Chor", "Pay", "Ju", "Shan", "Yak"][date.today().weekday()]
+    for r in rows:
+        r["today"] = today_abbr in (r.get("schedule_days") or "").replace(",", "-").split("-")
+    rows = sorted(rows, key=lambda r: (not r["today"], r.get("schedule_time") or ""))
+    return render_template("my_groups.html", groups=rows, today_abbr=today_abbr)
 
 
 @app.route("/groups/add", methods=["GET", "POST"])
@@ -1982,8 +1990,8 @@ def charge_month():
         parent_bot.flush_soon()
 
     if charged_count or total_charged > 0:
-        log_audit("charge_month", "monthly_charges", None, f"{period_month}: {charged_count} ta, {total_charged:,.0f} so'm")
-        flash(f"{period_month} oyi uchun (kurs + oshxona + transport) jami {total_charged:,.0f} so'm hisoblandi.", "success")
+        log_audit("charge_month", "monthly_charges", None, f"{period_month}: {charged_count} ta, {_som(total_charged)} so'm")
+        flash(f"{period_month} oyi uchun (kurs + oshxona + transport) jami {_som(total_charged)} so'm hisoblandi.", "success")
     else:
         flash(f"{period_month} oyi uchun barcha faol o'quvchilarga allaqachon hisoblangan.", "success")
     return redirect(request.referrer or url_for("payments"))
@@ -2068,7 +2076,7 @@ def payment_refund():
         flash("Bu to'lov to'liq qaytarilgan.", "error")
         return redirect(url_for("payments"))
     log_audit("refund", "payment", pid, f"Qaytarildi: {done:.0f} / {original:.0f} {reason}")
-    flash(f"{done:,.0f} so'm qaytarildi va o'quvchi balansidan yechildi.".replace(",", " "), "success")
+    flash(f"{_som(done)} so'm qaytarildi va o'quvchi balansidan yechildi.".replace(",", " "), "success")
     return redirect(url_for("payments"))
 
 
@@ -2255,7 +2263,7 @@ def overdue_remind():
         return redirect(url_for("overdue"))
     lines = [f"<b>{school_name()} — Qarzdorlar eslatmasi:</b>"]
     for d in debtors[:20]:
-        lines.append(f"• {d['full_name']} ({d['phone']}): {abs(float(d['balance'])):,.0f} so'm")
+        lines.append(f"• {d['full_name']} ({d['phone']}): {_som(abs(float(d['balance'])))} so'm")
     ok, msg = send_telegram_message("\n".join(lines))
     flash(msg if ok else f"Telegram yuborilmadi: {msg}", "success" if ok else "error")
     return redirect(url_for("overdue"))
@@ -2373,7 +2381,7 @@ def cash_close():
         return redirect(url_for("cash", date=day.isoformat(), branch_id=bid or ""))
     log_audit("cash_close", "cash", None, f"{day} filial={bid or 'hammasi'} kutilgan={rep['expected_cash']:.0f} sanalgan={counted} farq={diff:.0f}")
     if counted is not None and abs(diff) >= 1:
-        flash(f"Kassa yopildi. Farq: {diff:,.0f} so'm.".replace(",", " "), "error")
+        flash(f"Kassa yopildi. Farq: {_som(diff)} so'm.".replace(",", " "), "error")
     else:
         flash("Kunlik kassa yopildi.", "success")
     return redirect(url_for("cash", date=day.isoformat(), branch_id=bid or ""))
@@ -3331,7 +3339,7 @@ def assistant_page():
     debtors = query("SELECT id, full_name, phone, balance FROM students WHERE balance < 0 AND status='active' ORDER BY balance ASC LIMIT 5")
     if debtors:
         total_d = sum(abs(float(d["balance"])) for d in debtors)
-        alerts.append({"level": "bad", "title": f"⏳ {len(debtors)} nafar yirik qarzdor aniqlandi", "desc": f"Top qarzdorlar jami {total_d:,.0f} so'm qarz. Telegram eslatma yuborish tavsiya etiladi.", "url": url_for("overdue"), "btn": "Qarzdorlarga o'tish"})
+        alerts.append({"level": "bad", "title": f"⏳ {len(debtors)} nafar yirik qarzdor aniqlandi", "desc": f"Top qarzdorlar jami {_som(total_d)} so'm qarz. Telegram eslatma yuborish tavsiya etiladi.", "url": url_for("overdue"), "btn": "Qarzdorlarga o'tish"})
 
     underfilled = query(
         "SELECT g.id, g.name, g.max_students, COUNT(e.id) AS sc "
@@ -3352,7 +3360,7 @@ def assistant_page():
         one=True,
     )
     if top_course:
-        alerts.append({"level": "ok", "title": f"🏆 Eng daromadli yo'nalish: {top_course['name']}", "desc": f"{top_course['sc']} nafar faol o'quvchi · Oylik reja {float(top_course['rev']):,.0f} so'm.", "url": url_for("reports"), "btn": "Hisobotlarni ko'rish"})
+        alerts.append({"level": "ok", "title": f"🏆 Eng daromadli yo'nalish: {top_course['name']}", "desc": f"{top_course['sc']} nafar faol o'quvchi · Oylik reja {_som(float(top_course['rev']))} so'm.", "url": url_for("reports"), "btn": "Hisobotlarni ko'rish"})
 
     # Executive auto-report text
     inc = float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END),0) AS s FROM payments WHERE YEAR(payment_date)=YEAR(CURDATE()) AND MONTH(payment_date)=MONTH(CURDATE())", one=True)["s"])

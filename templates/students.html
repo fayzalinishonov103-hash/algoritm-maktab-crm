@@ -21,7 +21,7 @@
 
   <table id="stuTable">
     <thead>
-      <tr><th>Ism Familiya</th><th>Telefon</th><th>Guruhlar</th><th>Xizmatlar</th><th>Balans</th><th>Amal</th></tr>
+      <tr><th>Ism Familiya</th><th>Telefon</th><th>Guruhlar</th><th class="hide-sm">Xizmatlar</th><th>Balans</th><th>Amal</th></tr>
     </thead>
     <tbody>
       {% for s in students %}
@@ -34,9 +34,9 @@
             <div><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.full_name }}</a><br><small style="color:var(--muted);">{{ s.branch_name or '—' }}</small></div>
           </div>
         </td>
-        <td>{{ s.phone }}</td>
+        <td class="nowrap">{% if s.phone %}<a class="tel" href="tel:{{ s.phone|replace(' ', '')|replace('-', '') }}">{{ s.phone }}</a>{% endif %}</td>
         <td>{{ s.group_names or '—' }}</td>
-        <td>
+        <td class="hide-sm">
           {% if s.meal_fee > 0 %}<span class="badge info">🍽️ {{ s.meal_fee | money }}</span>{% endif %}
           {% if s.transport_fee > 0 %}<span class="badge warn">🚌 {{ s.transport_fee | money }}</span>{% endif %}
           {% if s.meal_fee == 0 and s.transport_fee == 0 %}—{% endif %}

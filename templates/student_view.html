@@ -16,7 +16,7 @@
   <div class="kpi"><div class="lbl">Telefon</div><div class="val" style="font-size:18px;">{{ student.phone }}</div><div class="sub">Ota-ona: {{ student.parent_phone or '—' }}</div></div>
   <div class="kpi"><div class="lbl">Balans <a href="#hisob" style="font-size:12px;">(izohi)</a></div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | money }} so'm</div></div>
   <div class="kpi"><div class="lbl">Qo'shimcha xizmatlar</div><div class="val" style="font-size:14px;">🍽️ {{ student.meal_fee | money }} · 🚌 {{ student.transport_fee | money }}</div><div class="sub">Oilaviy chegirma: {{ student.family_discount_pct|int }}%</div></div>
-  <div class="kpi"><div class="lbl">Filial & Holat</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ student.status }}</div></div>
+  <div class="kpi"><div class="lbl">Filial & Holat</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ {'active': 'Faol', 'archived': 'Arxivda', 'graduated': 'Bitirgan', 'left': 'Ketgan', 'paused': 'Muzlatilgan'}.get(student.status, student.status) }}</div></div>
 </div>
 
 <div class="grid-2">
