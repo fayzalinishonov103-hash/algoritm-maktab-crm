@@ -21,3 +21,8 @@ def test_public_page_and_request(A, client):
     login(client, "admin", "admin123")
     page = client.get("/product-requests").get_data(as_text=True)
     assert "&lt;b&gt;Nur&lt;/b&gt; markazi" in page and "Samarqand" in page
+
+
+def test_product_name_is_eduforce(client):
+    page = client.get("/tanishuv").get_data(as_text=True)
+    assert "EduForce" in page and "Algoritm CRM" not in page

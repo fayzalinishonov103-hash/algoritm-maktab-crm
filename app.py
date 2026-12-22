@@ -422,6 +422,12 @@ def new_receipt_no(refund=False):
 
 
 @app.context_processor
+def inject_globals_product():
+    # Mahsulot nomi bitta sozlamada (PRODUCT_NAME); markazning o'z nomi alohida (school_name)
+    return {"product": config.PRODUCT_NAME}
+
+
+@app.context_processor
 def inject_globals():
     site = {
         "school_name": config.SCHOOL_NAME,

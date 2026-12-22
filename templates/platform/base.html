@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>{% block title %}Boshqaruv paneli{% endblock %}</title>
+<title>{% block title %}Boshqaruv paneli{% endblock %} · {{ product }}</title>
 <style>
   :root { --bg:#f5f6fa; --card:#fff; --text:#1d2433; --muted:#6b7385; --line:#e3e6ee; --accent:#2f5bea;
           --ok:#1f8a4c; --warn:#b26a00; --bad:#b3261e; }
@@ -41,7 +41,7 @@
 <body>
 {% if session.get('owner') %}
 <header>
-  <strong>Boshqaruv paneli</strong>
+  <strong>{{ product }} · Boshqaruv paneli</strong>
   <a href="{{ url_for('platform.index') }}">Markazlar</a>
   <a href="{{ url_for('platform.tenant_new') }}">Yangi markaz</a>
   <a href="{{ url_for('platform.plans') }}">Tariflar</a>
