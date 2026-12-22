@@ -4,7 +4,7 @@
 <div class="login-wrap">
   <div class="login-card" style="max-width:480px;">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
-      <div class="logo-mark">A</div>
+      {% with size=None, dark=False %}{% include "_brand_mark.html" %}{% endwith %}
       <div>
         <div style="font-size:20px;font-weight:800;">{{ site.school_name }}</div>
         <div style="font-size:12px;color:var(--muted);">Onlayn kursga ro'yxatdan o'tish</div>

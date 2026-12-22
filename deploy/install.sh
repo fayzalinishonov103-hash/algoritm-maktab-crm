@@ -95,6 +95,8 @@ install -m 644 "$APP/deploy/eduforce-backup.service" /etc/systemd/system/eduforc
 install -m 644 "$APP/deploy/eduforce-backup.timer" /etc/systemd/system/eduforce-backup.timer
 install -m 755 "$APP/deploy/backup.sh" /usr/local/bin/eduforce-backup
 install -m 755 "$APP/deploy/update.sh" /usr/local/bin/eduforce-update
+install -m 755 "$APP/deploy/restore.sh" /usr/local/bin/eduforce-restore
+install -m 755 "$APP/deploy/manage.sh" /usr/local/bin/eduforce-manage
 systemctl daemon-reload
 systemctl enable --now $SVC eduforce-backup.timer
 systemctl restart $SVC

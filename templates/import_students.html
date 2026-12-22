@@ -39,7 +39,7 @@
       <tr>
         <td>{{ r.line }}</td>
         <td>{{ r.full_name }}</td>
-        <td>{{ r.phone }}</td>
+        <td class="nowrap">{% if r.phone %}<a class="tel" href="tel:{{ r.phone|replace(' ', '')|replace('-', '') }}">{{ r.phone }}</a>{% endif %}</td>
         <td>{{ r.group_name or '—' }}</td>
         <td>{% if r.group_id %}{{ r.monthly_fee | money }}{% if r.discount %} −{{ r.discount|round(1) }}%{% endif %}{% else %}—{% endif %}</td>
         <td>{{ r.start_date }}</td>

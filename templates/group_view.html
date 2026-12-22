@@ -43,7 +43,7 @@
       {% for m in members %}
       <tr>
         <td><a href="{{ url_for('student_view', sid=m.student_id) }}">{{ m.full_name }}</a></td>
-        <td>{{ m.phone }}</td>
+        <td class="nowrap">{% if m.phone %}<a class="tel" href="tel:{{ m.phone|replace(' ', '')|replace('-', '') }}">{{ m.phone }}</a>{% endif %}</td>
         <td><span class="badge {{ 'bad' if m.balance < 0 else 'ok' }}">{{ m.balance | money }} so'm</span></td>
         <td>{{ m.monthly_fee | money }} so'm</td>
       </tr>

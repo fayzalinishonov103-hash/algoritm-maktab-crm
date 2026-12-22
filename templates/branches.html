@@ -28,7 +28,7 @@
 <div class="grid-2">
   <div class="card">
     <h2>Filiallar</h2>
-    <table><thead><tr><th>Nomi</th><th>Manzil</th><th>Telefon</th></tr></thead><tbody>{% for b in branches %}<tr><td><strong>{{ b.name }}</strong></td><td>{{ b.address }}</td><td>{{ b.phone }}</td></tr>{% endfor %}</tbody></table>
+    <table><thead><tr><th>Nomi</th><th>Manzil</th><th>Telefon</th></tr></thead><tbody>{% for b in branches %}<tr><td><strong>{{ b.name }}</strong></td><td>{{ b.address }}</td><td class="nowrap">{% if b.phone %}<a class="tel" href="tel:{{ b.phone|replace(' ', '')|replace('-', '') }}">{{ b.phone }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table>
   </div>
   <div class="card">
     <h2>Xonalar</h2>
