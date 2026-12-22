@@ -246,3 +246,67 @@ def debt_summary(branch_id=None):
         s_p, one=True,
     )
     return {"count": int(row["c"] or 0), "total": float(row["total"] or 0)}
+
+
+# ---------------------------------------------------------------- guruhdagi harakatlar
+
+def _d(val):
+    if val is None or val == "":
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    return parse_date(str(val)[:10], None)
+
+
+def fee_for_month(enr, events, month):
+    """Shu oy uchun amal qiladigan narx va chegirma (narx o'zgarishi oy boshidan kuchga kiradi)."""
+    first, _ = month_bounds(month)
+    prices = sorted((e for e in events if e["event"] == "price"), key=lambda e: (_d(e["event_date"]), e["id"]))
+    applied = [e for e in prices if _d(e["event_date"]) <= first]
+    if applied:
+        val = applied[-1]["new_value"]
+    elif prices:
+        val = prices[0]["old_value"]
+    else:
+        return float(enr["monthly_fee"] or 0), float(enr["discount_percent"] or 0)
+    fee, _, disc = (val or "0|0").partition("|")
+    return float(fee or 0), float(disc or 0)
+
+
+def billable_days(enr, events, month, group_start=None):
+    """Oy ichida o'quvchi guruhda faol bo'lgan kunlar soni va oydagi kunlar soni."""
+    first, last = month_bounds(month)
+    start = max(d for d in (first, _d(enr["enrolled_at"]), _d(group_start)) if d)
+    left = _d(enr.get("left_at"))  # chiqish sanasi: o'sha kundan boshlab o'qimaydi
+    end = min(last, left - date.resolution) if left else last
+    total = (last - first).days + 1
+    if start > end:
+        return 0, total
+    days = (end - start).days + 1
+    # Muzlatilgan oraliqlar: freeze sanasidan unfreeze sanasigacha (unfreeze kuni yana hisoblanadi)
+    frozen_from = None
+    intervals = []
+    for e in sorted(events, key=lambda e: (_d(e["event_date"]), e["id"])):
+        # Chiqib, keyin qaytgan o'quvchi uchun oradagi vaqt ham muzlatish kabi hisoblanmaydi
+        if e["event"] in ("freeze", "leave") and frozen_from is None:
+            frozen_from = _d(e["event_date"])
+        elif e["event"] in ("unfreeze", "rejoin") and frozen_from is not None:
+            intervals.append((frozen_from, _d(e["event_date"]) - date.resolution))
+            frozen_from = None
+    if frozen_from is not None:
+        intervals.append((frozen_from, last))
+    for a, b in intervals:
+        lo, hi = max(a, start), min(b, end)
+        if lo <= hi:
+            days -= (hi - lo).days + 1
+    return max(days, 0), total
+
+
+def tuition_for_month(enr, events, month, family_discount=0, group_start=None):
+    days, total = billable_days(enr, events, month, group_start)
+    if days <= 0:
+        return 0
+    fee, disc = fee_for_month(enr, events, month)
+    return round(fee * (1 - effective_discount(disc, family_discount) / 100) * days / total)

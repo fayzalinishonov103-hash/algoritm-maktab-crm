@@ -306,6 +306,39 @@ CREATE TABLE IF NOT EXISTS tasks (
     FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE SET NULL,
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    entry_date DATE NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    group_id INT NULL,
+    ref_table VARCHAR(30) NULL,
+    ref_id INT NULL,
+    note VARCHAR(255) DEFAULT '',
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_ledger_student (student_id, entry_date),
+    KEY idx_ledger_ref (ref_table, ref_id),
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS enrollment_events (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    enrollment_id INT NOT NULL,
+    student_id INT NOT NULL,
+    group_id INT NOT NULL,
+    event VARCHAR(20) NOT NULL,
+    event_date DATE NOT NULL,
+    old_value VARCHAR(100) DEFAULT '',
+    new_value VARCHAR(100) DEFAULT '',
+    note VARCHAR(255) DEFAULT '',
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_enr_events (enrollment_id, event_date),
+    FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 """
 
 
@@ -580,6 +613,37 @@ CREATE TABLE IF NOT EXISTS tasks (
     FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE SET NULL,
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL
 );
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL,
+    entry_date TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    amount REAL NOT NULL,
+    group_id INTEGER NULL,
+    ref_table TEXT NULL,
+    ref_id INTEGER NULL,
+    note TEXT DEFAULT '',
+    created_by INTEGER NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_student ON ledger_entries (student_id, entry_date);
+CREATE INDEX IF NOT EXISTS idx_ledger_ref ON ledger_entries (ref_table, ref_id);
+CREATE TABLE IF NOT EXISTS enrollment_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrollment_id INTEGER NOT NULL,
+    student_id INTEGER NOT NULL,
+    group_id INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    event_date TEXT NOT NULL,
+    old_value TEXT DEFAULT '',
+    new_value TEXT DEFAULT '',
+    note TEXT DEFAULT '',
+    created_by INTEGER NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_enr_events ON enrollment_events (enrollment_id, event_date);
 """
 
 
@@ -637,6 +701,10 @@ def migrate_schema():
     if not _index_exists("payments", "uniq_refund_of"):
         # Bitta to'lov faqat bir marta qaytarilishi mumkin (NULL qiymatlar cheklanmaydi)
         execute("CREATE UNIQUE INDEX uniq_refund_of ON payments (refund_of)")
+
+    # Guruhdan chiqqan sana: oylik shu kungacha hisoblanadi
+    if not _column_exists("enrollments", "left_at"):
+        execute("ALTER TABLE enrollments ADD COLUMN left_at DATE NULL")
 
     # To'lov formasining bir martalik kaliti: ikki marta bosish ikkita to'lov yozmaydi
     if not _column_exists("payments", "client_token"):

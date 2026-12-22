@@ -5,7 +5,7 @@
   <h1>{{ student.full_name }}</h1>
   <div style="display:flex;gap:8px;">
     <a class="btn" href="{{ url_for('student_edit', sid=student.id) }}">✏️ Tahrirlash</a>
-    <form method="post" action="{{ url_for('student_delete', sid=student.id) }}" onsubmit="return confirm('O\'chirilsinmi?')">
+    <form method="post" action="{{ url_for('student_delete', sid=student.id) }}" onsubmit="return confirm('O\'chirilsinmi? To\'lov tarixi bor o\'quvchi arxivga o\'tkaziladi.')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn danger">O'chirish</button>
     </form>
@@ -14,7 +14,7 @@
 
 <div class="grid-4">
   <div class="kpi"><div class="lbl">Telefon</div><div class="val" style="font-size:18px;">{{ student.phone }}</div><div class="sub">Ota-ona: {{ student.parent_phone or '—' }}</div></div>
-  <div class="kpi"><div class="lbl">Balans</div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Balans <a href="#hisob" style="font-size:12px;">(izohi)</a></div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | money }} so'm</div></div>
   <div class="kpi"><div class="lbl">Qo'shimcha xizmatlar</div><div class="val" style="font-size:14px;">🍽️ {{ student.meal_fee | money }} · 🚌 {{ student.transport_fee | money }}</div><div class="sub">Oilaviy chegirma: {{ student.family_discount_pct|int }}%</div></div>
   <div class="kpi"><div class="lbl">Filial & Holat</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ student.status }}</div></div>
 </div>
@@ -23,18 +23,71 @@
   <div class="card">
     <h2>👥 Guruhlari</h2>
     <table>
-      <thead><tr><th>Guruh</th><th>Kurs</th><th>O'qituvchi</th><th>Oylik to'lov</th></tr></thead>
+      <thead><tr><th>Guruh</th><th>O'qituvchi</th><th>Narx / chegirma</th><th>Holat</th><th>Amal</th></tr></thead>
       <tbody>
         {% for e in enrollments %}
         <tr>
-          <td><a href="{{ url_for('group_view', gid=e.group_id) }}">{{ e.group_name }}</a></td>
-          <td>{{ e.course_name }}</td>
+          <td><a href="{{ url_for('group_view', gid=e.group_id) }}">{{ e.group_name }}</a><br><small style="color:var(--muted);">{{ e.course_name }} · {{ e.enrolled_at }} dan</small></td>
           <td>{{ e.teacher_name or '—' }}</td>
-          <td>{{ e.monthly_fee | money }} so'm</td>
+          <td>{{ e.monthly_fee | money }} so'm{% if e.discount_percent %}<br><small>−{{ e.discount_percent|float|round(1) }}%</small>{% endif %}</td>
+          <td>
+            {% if e.status == 'active' %}<span class="badge ok">Faol</span>
+            {% elif e.status == 'paused' %}<span class="badge warn">Muzlatilgan</span>
+            {% else %}<span class="badge">Chiqqan{% if e.left_at %} ({{ e.left_at }}){% endif %}</span>{% endif %}
+          </td>
+          <td>
+            {% if session.user.role in ['admin', 'manager', 'receptionist'] and e.status in ['active', 'paused'] %}
+            <details>
+              <summary class="btn sm">Harakat</summary>
+              <form method="post" action="{{ url_for('enrollment_action', eid=e.id) }}" style="display:grid;gap:6px;margin-top:6px;min-width:220px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label>Sana <input type="date" name="date" value="{{ today_str }}" required></label>
+                <select name="action" required>
+                  {% if e.status == 'active' %}<option value="freeze">Muzlatish</option>{% else %}<option value="unfreeze">Davom ettirish</option>{% endif %}
+                  <option value="leave">Guruhdan chiqarish</option>
+                  <option value="transfer">Boshqa guruhga o'tkazish</option>
+                </select>
+                <select name="target_group_id">
+                  <option value="">— o'tkaziladigan guruh —</option>
+                  {% for g in all_groups if g.id != e.group_id %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                </select>
+                <input name="note" placeholder="Izoh (sabab)">
+                <button class="btn sm primary">Saqlash</button>
+              </form>
+              {% if session.user.role in ['admin', 'manager'] %}
+              <form method="post" action="{{ url_for('enrollment_action', eid=e.id) }}" style="display:grid;gap:6px;margin-top:10px;min-width:220px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="price">
+                <label>Qaysi oydan <input type="month" name="month" value="{{ today_str[:7] }}" required></label>
+                <label>Oylik narx <input type="number" name="monthly_fee" min="0" step="1" value="{{ e.monthly_fee|int }}" required></label>
+                <label>Chegirma % <input type="number" name="discount_percent" min="0" max="100" step="0.1" value="{{ e.discount_percent|float }}"></label>
+                <input name="note" placeholder="Sabab">
+                <button class="btn sm">Narxni o'zgartirish</button>
+              </form>
+              {% endif %}
+            </details>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
+    {% if enr_events %}
+    <h3 style="margin-top:14px;">Guruhdagi harakatlar tarixi</h3>
+    <table>
+      <thead><tr><th>Sana</th><th>Guruh</th><th>Harakat</th><th>Tafsilot</th><th>Kim</th></tr></thead>
+      <tbody>
+        {% set ev_names = {'join': "Qo'shildi", 'rejoin': 'Qaytdi', 'leave': 'Chiqdi', 'freeze': 'Muzlatildi', 'unfreeze': 'Davom ettirildi', 'price': "Narx o'zgardi"} %}
+        {% for ev in enr_events %}
+        <tr>
+          <td>{{ ev.event_date }}</td><td>{{ ev.group_name }}</td><td>{{ ev_names.get(ev.event, ev.event) }}</td>
+          <td>{% if ev.event == 'price' %}{{ ev.old_value.replace('|', " so'm, −") }}% → {{ ev.new_value.replace('|', " so'm, −") }}%{% endif %} {{ ev.note }}</td>
+          <td>{{ ev.user_name or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
   </div>
 
   <div class="card">
@@ -90,5 +143,42 @@
       {% endfor %}
     </tbody>
   </table>
+</div>
+<div class="card" id="hisob">
+  <div class="head-row" style="margin:0 0 10px;">
+    <h2 style="margin:0;">📒 Balans izohi (hisob daftari)</h2>
+    {% if (ledger_total - (student.balance|float))|abs >= 1 %}
+      <span class="badge bad">Balans ({{ student.balance | money }}) yozuvlar yig'indisidan ({{ ledger_total | money }}) farq qiladi</span>
+    {% else %}
+      <span class="badge ok">Balans yozuvlar yig'indisiga teng</span>
+    {% endif %}
+  </div>
+  <table>
+    <thead><tr><th>Sana</th><th>Turi</th><th>Izoh</th><th>Guruh</th><th>Summa</th><th>Balans</th><th>Kim</th></tr></thead>
+    <tbody>
+      {% for r in statement|reverse %}
+      <tr>
+        <td>{{ r.entry_date }}</td>
+        <td>{{ r.kind_label }}</td>
+        <td>{{ r.note }}</td>
+        <td>{{ r.group_name or '—' }}</td>
+        <td><strong style="color:{{ 'var(--red)' if r.amount < 0 else 'var(--accent)' }};">{{ '+' if r.amount > 0 }}{{ r.amount | money }}</strong></td>
+        <td>{{ r.running | money }}</td>
+        <td>{{ r.created_by_name or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="color:var(--muted);">Hali pul harakati yo'q.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if session.user.role in ['admin', 'accountant'] %}
+  <form method="post" action="{{ url_for('student_adjust', sid=student.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="number" name="amount" step="1" required placeholder="+50000 yoki -50000" style="padding:7px 10px;border:var(--bd);border-radius:8px;width:170px;">
+    <input name="reason" required maxlength="200" placeholder="Tuzatish sababi (majburiy)" style="padding:7px 10px;border:var(--bd);border-radius:8px;min-width:240px;">
+    <button class="btn">Tuzatish yozuvi qo'shish</button>
+  </form>
+  <p style="color:var(--muted);font-size:13px;">Eski yozuvlar o'zgarmaydi: xato faqat yangi tuzatish yozuvi bilan to'g'rilanadi.</p>
+  {% endif %}
 </div>
 {% endblock %}
