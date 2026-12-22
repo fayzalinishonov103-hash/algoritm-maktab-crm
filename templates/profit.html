@@ -2,29 +2,42 @@
 {% block title %}Foyda va Moliyaviy Hisob-kitob — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_finance_tabs.html" %}
-<h1>Maktab Moliyaviy Hisob-kitobi</h1>
+<div class="head-row">
+  <h1>Moliyaviy hisob-kitob</h1>
+  <form method="get" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+    <input type="date" name="from" value="{{ rep.date_from }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <input type="date" name="to" value="{{ rep.date_to }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <select name="branch_id" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+      <option value="">Barcha filiallar</option>
+      {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.name }}</option>{% endfor %}
+    </select>
+    <button class="btn">Ko'rsatish</button>
+    <a class="btn" href="{{ url_for('rep_profit', **{'from': rep.date_from, 'to': rep.date_to, 'branch_id': branch_id or ''}) }}">⬇ Excel</a>
+  </form>
+</div>
 <div class="grid-4">
   <div class="kpi">
-    <div class="lbl">Jami tushum (kirim)</div>
-    <div class="val" style="color:var(--accent);">{{ income | money }} so'm</div>
-    <div class="sub">Kutilayotgan oylik: {{ expected_monthly | money }} so'm</div>
+    <div class="lbl">Tushum (kelgan pul)</div>
+    <div class="val" style="color:var(--accent);">{{ rep.income | money }} so'm</div>
+    <div class="sub">Shu oylar uchun hisoblangan oylik: {{ rep.accrued | money }} so'm</div>
   </div>
   <div class="kpi">
-    <div class="lbl">Jami xarajatlar</div>
-    <div class="val" style="color:var(--red);">{{ exp | money }} so'm</div>
-    <div class="sub">O'quvchilar qarzi: {{ total_debt | money }} so'm</div>
+    <div class="lbl">Xarajatlar</div>
+    <div class="val" style="color:var(--red);">{{ rep.exp | money }} so'm</div>
+    <div class="sub">O'quvchilar qarzi (hozir): {{ total_debt | money }} so'm</div>
   </div>
   <div class="kpi">
-    <div class="lbl">O'qituvchilar maoshi</div>
-    <div class="val" style="color:var(--warn);">{{ payouts | money }} so'm</div>
-    <div class="sub">Oylik hisoblangan fond: {{ teacher_accrued | money }} so'm</div>
+    <div class="lbl">O'qituvchilarga to'langan</div>
+    <div class="val" style="color:var(--warn);">{{ rep.payouts | money }} so'm</div>
+    <div class="sub">{{ accrual_month }} uchun hisoblangan maosh: {{ teacher_accrued | money }} so'm</div>
   </div>
   <div class="kpi">
     <div class="lbl">Sof foyda</div>
-    <div class="val" style="color:var(--primary);">{{ net | money }} so'm</div>
-    <div class="sub">Rentabellik: <strong>{{ margin_pct }}%</strong></div>
+    <div class="val" style="color:var(--primary);">{{ rep.net | money }} so'm</div>
+    <div class="sub">Rentabellik: <strong>{{ rep.margin_pct }}%</strong></div>
   </div>
 </div>
+{% if branch_id %}<p style="color:var(--muted);font-size:13px;">Filial tanlanganda o'qituvchilar maoshi ayirilmaydi, chunki maosh filialga bog'lanmagan.</p>{% endif %}
 
 <div class="grid-2">
   <div class="card">
@@ -39,14 +52,14 @@
     </table>
   </div>
   <div class="card">
-    <h2>📉 Xarajatlar kategoriyalar bo'yicha</h2>
+    <h2>📉 Xarajatlar turlari bo'yicha</h2>
     <table>
       <thead><tr><th>Kategoriya</th><th>Summa</th></tr></thead>
       <tbody>
-        {% for c in exp_by_cat %}
+        {% for c in rep.exp_by_cat %}
         <tr><td><span class="badge warn">{{ c.category }}</span></td><td><strong>{{ c.total | money }} so'm</strong></td></tr>
         {% else %}
-        <tr><td colspan="2" style="color:var(--muted);">Xarajatlar kiritilmagan</td></tr>
+        <tr><td colspan="2" style="color:var(--muted);">Bu davrda xarajat yo'q</td></tr>
         {% endfor %}
       </tbody>
     </table>

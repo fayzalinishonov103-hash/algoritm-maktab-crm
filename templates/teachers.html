@@ -4,6 +4,12 @@
 {% include "_academic_tabs.html" %}
 <div class="head-row">
   <h1>✨ O'qituvchilar va KPI Maosh Vedomosti</h1>
+  <form method="get" style="display:flex;gap:6px;align-items:center;">
+    <label for="m" style="color:var(--muted);">Oy</label>
+    <input id="m" type="month" name="month" value="{{ month }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
+    <button class="btn">Ko'rsatish</button>
+    <a class="btn" href="{{ url_for('rep_teachers', month=month) }}">⬇ Excel</a>
+  </form>
   {% if session.user.role in ['admin', 'manager'] %}
   <a class="btn primary" href="{{ url_for('teacher_add') }}">+ Yangi o'qituvchi</a>
   {% endif %}
@@ -18,7 +24,8 @@
         <th>Asosiy ulush</th>
         <th>Soatbay + KPI Bonus</th>
         <th>Jami maosh</th>
-        <th>To'langan</th>
+        <th>Shu oy to'langan</th>
+        <th>Qoldiq</th>
         <th>Amal</th>
       </tr>
     </thead>
@@ -35,10 +42,11 @@
         <td>{{ t.lessons_count }} dars · <span class="badge {{ 'ok' if t.att_rate >= 85 else 'warn' }}">{{ t.att_rate|round|int }}%</span></td>
         <td>{{ t.monthly_salary | money }} <small>({{ t.salary_percent|int }}%)</small></td>
         <td>{{ (t.hourly_bonus + t.kpi_bonus) | money }} so'm{% if t.kpi_bonus > 0 %} <span class="badge ok">+5% KPI</span>{% endif %}</td>
-        <td><strong style="color:var(--primary);">{{ t.kpi_total | money }} so'm</strong></td>
+        <td><strong style="color:var(--primary);">{{ t.kpi_total | money }} so'm</strong>{% if t.estimated %}<br><small style="color:var(--muted);" title="Bu oy uchun oylik hali hisoblanmagan: faol o'quvchilardan taxmin">taxminiy</small>{% endif %}</td>
         <td>{{ t.total_paid | money }} so'm</td>
+        <td><strong>{{ t.remaining | money }} so'm</strong></td>
         <td style="display:flex;gap:5px;">
-          <a class="btn sm" href="{{ url_for('teacher_view', tid=t.id) }}">To'lash</a>
+          <a class="btn sm" href="{{ url_for('teacher_view', tid=t.id, month=month) }}">To'lash</a>
           {% if session.user.role in ['admin', 'manager'] %}
           <a class="btn sm" href="{{ url_for('teacher_edit', tid=t.id) }}">Tahrir</a>
           {% endif %}

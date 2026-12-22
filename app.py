@@ -20,6 +20,7 @@ from openpyxl.styles import Font, PatternFill
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import config
+import finance
 import db as db_module
 from db import backup_db, execute, health_check, init_db, is_sqlite, query, transaction
 from schema import seed_initial_data, migrate_schema
@@ -224,6 +225,7 @@ def inject_globals():
         "role_label": config.ROLE_NAMES,
         "notif_count": notif_count,
         "csrf_token": get_csrf_token,
+        "new_form_token": lambda: secrets.token_hex(16),
         "demo_passwords": config.SEED_DEMO_PASSWORDS,
         "db_fallback_warning": bool(db_module.DB_FALLBACK_REASON) and (session.get("user") or {}).get("role") == "admin",
         "today_str": date.today().isoformat(),
@@ -434,7 +436,7 @@ def dashboard():
         one=True,
     )["s"]
     debtors_row = query(
-        f"SELECT COUNT(*) AS c, COALESCE(SUM(ABS(balance)), 0) AS total_debt FROM students WHERE balance < 0 AND status='active' {bf_sql}",
+        f"SELECT COUNT(*) AS c, COALESCE(SUM(ABS(balance)), 0) AS total_debt FROM students s WHERE {finance.DEBTOR_WHERE} {bf_sql}",
         bf_params,
         one=True,
     )
@@ -447,7 +449,7 @@ def dashboard():
         ppay_params,
     )
     debtors = query(
-        f"SELECT id, full_name, phone, balance FROM students WHERE balance < 0 AND status='active' {bf_sql} ORDER BY balance ASC LIMIT 6",
+        f"SELECT id, full_name, phone, balance FROM students s WHERE {finance.DEBTOR_WHERE} {bf_sql} ORDER BY balance ASC LIMIT 6",
         bf_params,
     )
     dow = date.today().isoweekday()
@@ -715,7 +717,10 @@ def installment_pay(iid):
     inst = query("SELECT * FROM installments WHERE id = %s", (iid,), one=True)
     if not inst:
         abort(404)
-    get_student_or_404(inst["student_id"])
+    student = get_student_or_404(inst["student_id"])
+    if _day_closed(date.today(), student["branch_id"]):
+        flash("Bugungi kassa yopilgan.", "error")
+        return redirect(url_for("student_view", sid=inst["student_id"]))
 
     def _pay(cur):
         # Holat tranzaksiya ichida tekshiriladi: ikki marta bosish ikki to'lov yaratmaydi
@@ -776,9 +781,22 @@ def student_edit(sid):
 @app.route("/students/<int:sid>/delete", methods=["POST"])
 @login_required(["admin", "manager"])
 def student_delete(sid):
-    get_student_or_404(sid)
+    student = get_student_or_404(sid)
+    has_money = query(
+        "SELECT (SELECT COUNT(*) FROM payments WHERE student_id = %s) + "
+        "(SELECT COUNT(*) FROM monthly_charges WHERE student_id = %s) + "
+        "(SELECT COUNT(*) FROM installments WHERE student_id = %s) AS c",
+        (sid, sid, sid), one=True,
+    )["c"]
+    if has_money or float(student["balance"] or 0) != 0:
+        # Pul yozuvlari hech qachon o'chmaydi: aks holda o'tgan oylar tushumi va hisobotlar o'zgaradi
+        execute("UPDATE students SET status = 'archived' WHERE id = %s", (sid,))
+        execute("UPDATE enrollments SET status = 'dropped' WHERE student_id = %s AND status = 'active'", (sid,))
+        log_audit("archive", "student", sid, "O'chirish o'rniga arxivlandi (to'lov tarixi bor)")
+        flash("O'quvchining to'lov tarixi bor, shuning uchun u o'chirilmadi, arxivga o'tkazildi.", "success")
+        return redirect(url_for("students"))
     execute("DELETE FROM students WHERE id = %s", (sid,))
-    log_audit("delete", "student", sid, "O'quvchi o'chirildi")
+    log_audit("delete", "student", sid, student["full_name"])
     flash("O'quvchi o'chirildi.", "success")
     return redirect(url_for("students"))
 
@@ -1250,19 +1268,31 @@ def payments():
         if amount <= 0:
             flash("To'lov summasi musbat bo'lishi kerak.", "error")
             return redirect(url_for("payments"))
+        if method not in config.PAYMENT_METHODS:
+            method = "boshqa"
+        pdate = finance.parse_date(pdate, date.today()).isoformat()
+        if _day_closed(pdate, get_student_or_404(sid)["branch_id"]):
+            flash("Bu kunning kassasi yopilgan. To'lovni boshqa sana bilan kiriting.", "error")
+            return redirect(url_for("payments"))
+        token = (request.form.get("form_token") or "").strip()[:40] or None
 
         def _do_pay(cur):
-            receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(2).upper()}"
+            receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
             cur.execute(
-                "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, created_by) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                (sid, gid, amount, method, pdate, receipt_no, note, session["user"]["id"]),
+                "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, created_by, client_token) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (sid, gid, amount, method, pdate, receipt_no, note, session["user"]["id"], token),
             )
             pid = cur.lastrowid
             cur.execute("UPDATE students SET balance = balance + %s WHERE id = %s", (amount, sid))
             return pid
 
-        pid = transaction(_do_pay)
+        try:
+            pid = transaction(_do_pay)
+        except (pymysql.err.IntegrityError, sqlite3.IntegrityError):
+            # Shu forma allaqachon yuborilgan (ikki marta bosildi yoki sahifa qayta yuborildi)
+            flash("Bu to'lov allaqachon qabul qilingan.", "error")
+            return redirect(url_for("payments"))
         log_audit("payment", "payment", pid, f"Student {sid}: +{amount}")
         flash("To'lov qabul qilindi!", "success")
         return redirect(url_for("payments"))
@@ -1344,16 +1374,19 @@ def charge_month():
     uid = session["user"]["id"]
     sbf_sql, sbf_params = branch_filter_sql("s")
     enrollments = query(
-        "SELECT e.student_id, e.group_id, e.monthly_fee, e.discount_percent, s.family_discount_pct "
-        "FROM enrollments e JOIN students s ON s.id = e.student_id "
+        "SELECT e.student_id, e.group_id, e.monthly_fee, e.discount_percent, e.enrolled_at, "
+        "g.start_date AS group_start, s.family_discount_pct "
+        "FROM enrollments e JOIN students s ON s.id = e.student_id JOIN study_groups g ON g.id = e.group_id "
         "WHERE e.status = 'active' AND s.status = 'active'" + sbf_sql,
         sbf_params,
     )
     charged_count = 0
     total_charged = 0.0
     for e in enrollments:
-        disc = max(float(e["discount_percent"] or 0), float(e["family_discount_pct"] or 0))
-        fee = float(e["monthly_fee"] or 0) * (1.0 - disc / 100.0)
+        disc = finance.effective_discount(e["discount_percent"], e["family_discount_pct"])
+        # Oy o'rtasida qo'shilgan (yoki guruhi oy o'rtasida boshlangan) o'quvchi qolgan kunlar uchun to'laydi
+        starts = [str(d)[:10] for d in (e["enrolled_at"], e["group_start"]) if d]
+        fee = finance.prorate(e["monthly_fee"], disc, period_month, max(starts) if starts else None)
         if fee <= 0:
             continue
         if _try_charge(e["student_id"], e["group_id"], "tuition", period_month, fee, uid):
@@ -1414,6 +1447,9 @@ def payment_refund():
         flash("To'lov topilmadi.", "error")
         return redirect(url_for("payments"))
     _check_branch(p["branch_id"])
+    if _day_closed(date.today(), p["branch_id"]):
+        flash("Bugungi kassa yopilgan, qaytarishni ertaga kiriting.", "error")
+        return redirect(url_for("payments"))
 
     def _do_refund(cur):
         cur.execute("SELECT id FROM payments WHERE refund_of = %s", (pid,))
@@ -1458,19 +1494,20 @@ def enrollment_status(eid):
 @app.route("/overdue")
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def overdue():
+    bf_sql, bf_params = branch_filter_sql("s")
     debtors = query(
         "SELECT s.*, b.name AS branch_name FROM students s LEFT JOIN branches b ON b.id = s.branch_id "
-        "WHERE s.balance < 0 AND s.status = 'active' " + branch_filter_sql("s")[0] + "ORDER BY s.balance ASC",
-        branch_filter_sql("s")[1],
+        "WHERE " + finance.DEBTOR_WHERE + " " + bf_sql + "ORDER BY s.balance ASC",
+        bf_params,
     )
-    return render_template("overdue.html", debtors=debtors)
+    return render_template("overdue.html", debtors=debtors, summary=finance.debt_summary(own_branch_id()))
 
 
 @app.route("/overdue/remind", methods=["POST"])
 @login_required(["admin", "manager", "accountant"])
 def overdue_remind():
     bf_sql, bf_params = branch_filter_sql()
-    debtors = query("SELECT full_name, phone, balance FROM students WHERE balance < 0 AND status = 'active'" + bf_sql, bf_params)
+    debtors = query("SELECT full_name, phone, balance FROM students s WHERE " + finance.DEBTOR_WHERE + " " + bf_sql + "ORDER BY balance ASC", bf_params)
     if not debtors:
         flash("Qarzdorlar mavjud emas.", "success")
         return redirect(url_for("overdue"))
@@ -1498,6 +1535,7 @@ def expenses():
                 session["user"]["id"],
             ),
         )
+        log_audit("create", "expense", None, f"{request.form.get('category', 'boshqa')}: {request.form.get('amount')}")
         flash("Xarajat qo'shildi.", "success")
         return redirect(url_for("expenses"))
     rows = query(
@@ -1512,110 +1550,152 @@ def expenses():
 @app.route("/expenses/<int:xid>/delete", methods=["POST"])
 @login_required(["admin", "accountant"])
 def expense_delete(xid):
+    row = query("SELECT * FROM expenses WHERE id = %s", (xid,), one=True)
+    if not row:
+        abort(404)
+    if _day_closed(row["expense_date"], row["branch_id"]):
+        flash("Bu kunning kassasi yopilgan, xarajatni o'chirib bo'lmaydi.", "error")
+        return redirect(url_for("expenses"))
     execute("DELETE FROM expenses WHERE id = %s", (xid,))
+    log_audit("delete", "expense", xid, f"{row['category']}: {row['amount']} ({row['expense_date']}) {row.get('description') or ''}")
     flash("Xarajat o'chirildi.", "success")
     return redirect(url_for("expenses"))
+
+
+def _day_closed(day, branch_id=None):
+    """Kassa yopilgan kunga yangi pul yozuvi kiritilmaydi va o'chirilmaydi."""
+    d = str(day)[:10]
+    keys = [0] if not branch_id else [0, int(branch_id)]
+    ph = ", ".join(["%s"] * len(keys))
+    return bool(query(
+        f"SELECT id FROM cash_closings WHERE closing_date = %s AND branch_key IN ({ph}) LIMIT 1",
+        [d] + keys, one=True,
+    ))
 
 
 @app.route("/cash")
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def cash():
-    today_in = query(
-        "SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END), 0) AS s FROM payments WHERE payment_date = CURDATE()",
-        one=True,
-    )["s"]
-    today_out = query(
-        "SELECT COALESCE(SUM(amount), 0) AS s FROM expenses WHERE expense_date = CURDATE()",
-        one=True,
-    )["s"]
+    bid = own_branch_id() or (request.args.get("branch_id", type=int) or None)
+    day = finance.parse_date(request.args.get("date"), date.today())
+    rep = finance.cash_report(day, bid)
+    c_sql, c_p = ("WHERE c.branch_key = %s ", [bid]) if bid else ("", [])
     closings = query(
-        "SELECT c.*, u.full_name AS closed_by_name FROM cash_closings c LEFT JOIN users u ON u.id = c.closed_by ORDER BY c.id DESC LIMIT 30"
+        "SELECT c.*, u.full_name AS closed_by_name, b.name AS branch_name FROM cash_closings c "
+        "LEFT JOIN users u ON u.id = c.closed_by LEFT JOIN branches b ON b.id = c.branch_id "
+        + c_sql + "ORDER BY c.closing_date DESC, c.id DESC LIMIT 30",
+        c_p,
     )
-    return render_template("cash.html", today_in=today_in, today_out=today_out, net=float(today_in) - float(today_out), closings=closings)
+    branches = [] if own_branch_id() else query("SELECT id, name FROM branches WHERE is_active = 1 ORDER BY id")
+    return render_template(
+        "cash.html", rep=rep, closings=closings, branches=branches, branch_id=bid,
+        closed=_day_closed(day, bid), day=day.isoformat(),
+    )
 
 
 @app.route("/cash/close", methods=["POST"])
 @login_required(["admin", "manager", "accountant"])
 def cash_close():
-    today_in = float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END), 0) AS s FROM payments WHERE payment_date = CURDATE()", one=True)["s"])
-    today_out = float(query("SELECT COALESCE(SUM(amount), 0) AS s FROM expenses WHERE expense_date = CURDATE()", one=True)["s"])
-    execute(
-        "INSERT INTO cash_closings (closing_date, total_in, total_out, net_amount, closed_by, note) VALUES (CURDATE(), %s, %s, %s, %s, %s)",
-        (today_in, today_out, today_in - today_out, session["user"]["id"], request.form.get("note", "").strip()),
-    )
-    flash("Kunlik kassa yopildi.", "success")
-    return redirect(url_for("cash"))
+    bid = own_branch_id() or (request.form.get("branch_id", type=int) or None)
+    day = finance.parse_date(request.form.get("date"), date.today())
+    if day > date.today():
+        flash("Kelajakdagi kunni yopib bo'lmaydi.", "error")
+        return redirect(url_for("cash"))
+    rep = finance.cash_report(day, bid)
+    counted_raw = (request.form.get("counted_cash") or "").replace(" ", "")
+    try:
+        counted = float(counted_raw) if counted_raw else None
+    except ValueError:
+        flash("Sanalgan naqd summa noto'g'ri.", "error")
+        return redirect(url_for("cash", date=day.isoformat(), branch_id=bid or ""))
+    diff = (counted - rep["expected_cash"]) if counted is not None else 0.0
+    try:
+        execute(
+            "INSERT INTO cash_closings (closing_date, branch_id, branch_key, total_in, total_out, net_amount, "
+            "non_cash_in, expected_cash, counted_cash, difference, closed_by, note) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                day.isoformat(), bid, bid or 0, rep["cash_net"], rep["expenses"] + rep["payouts"], rep["expected_cash"],
+                rep["total_net"] - rep["cash_net"], rep["expected_cash"], counted, diff,
+                session["user"]["id"], request.form.get("note", "").strip(),
+            ),
+        )
+    except (pymysql.err.IntegrityError, sqlite3.IntegrityError):
+        flash("Bu kunning kassasi allaqachon yopilgan.", "error")
+        return redirect(url_for("cash", date=day.isoformat(), branch_id=bid or ""))
+    log_audit("cash_close", "cash", None, f"{day} filial={bid or 'hammasi'} kutilgan={rep['expected_cash']:.0f} sanalgan={counted} farq={diff:.0f}")
+    if counted is not None and abs(diff) >= 1:
+        flash(f"Kassa yopildi. Farq: {diff:,.0f} so'm.".replace(",", " "), "error")
+    else:
+        flash("Kunlik kassa yopildi.", "success")
+    return redirect(url_for("cash", date=day.isoformat(), branch_id=bid or ""))
+
+
+def _period_from_request(args):
+    today = date.today()
+    first = today.replace(day=1)
+    d_from = finance.parse_date(args.get("from"), first)
+    d_to = finance.parse_date(args.get("to"), today)
+    if d_from > d_to:
+        d_from, d_to = d_to, d_from
+    return d_from, d_to
 
 
 @app.route("/profit")
 @login_required(["admin", "accountant"])
 def profit():
-    income = float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END), 0) AS s FROM payments", one=True)["s"])
-    exp = float(query("SELECT COALESCE(SUM(amount), 0) AS s FROM expenses", one=True)["s"])
-    payouts = float(query("SELECT COALESCE(SUM(amount), 0) AS s FROM teacher_payouts", one=True)["s"])
-    expected_monthly = float(query(
-        "SELECT COALESCE(SUM(e.monthly_fee * (1 - e.discount_percent / 100)), 0) AS s "
-        "FROM enrollments e JOIN students s ON s.id = e.student_id WHERE e.status='active' AND s.status='active'",
-        one=True,
-    )["s"])
-    total_debt = float(query("SELECT COALESCE(SUM(ABS(balance)), 0) AS s FROM students WHERE balance < 0 AND status='active'", one=True)["s"])
-    teacher_accrued = float(query(
-        "SELECT COALESCE(SUM(e.monthly_fee * (1 - e.discount_percent / 100) * t.salary_percent / 100), 0) AS s "
-        "FROM enrollments e "
-        "JOIN study_groups g ON g.id = e.group_id "
-        "JOIN teachers t ON t.id = g.teacher_id "
-        "WHERE e.status='active' AND g.status='active'",
-        one=True,
-    )["s"])
-    net = income - exp - payouts
-    margin_pct = round((net / income * 100), 1) if income > 0 else 0
-    exp_by_cat = query("SELECT category, SUM(amount) AS total FROM expenses GROUP BY category ORDER BY total DESC")
+    d_from, d_to = _period_from_request(request.args)
+    bid = request.args.get("branch_id", type=int) or None
+    rep = finance.profit_report(d_from, d_to, bid)
+    debt = finance.debt_summary(bid)
     monthly = query(
         "SELECT DATE_FORMAT(payment_date, '%%Y-%%m') AS ym, SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END) AS total "
         "FROM payments GROUP BY ym ORDER BY ym DESC LIMIT 12"
     )
+    teachers_list = query("SELECT * FROM teachers WHERE is_active = 1")
+    month = d_to.strftime("%Y-%m")
+    teacher_accrued = sum(finance.teacher_salary(t, month, bid)["total"] for t in teachers_list)
+    branches = query("SELECT id, name FROM branches WHERE is_active = 1 ORDER BY id")
     return render_template(
-        "profit.html",
-        income=income,
-        exp=exp,
-        payouts=payouts,
-        net=net,
-        margin_pct=margin_pct,
-        expected_monthly=expected_monthly,
-        total_debt=total_debt,
-        teacher_accrued=teacher_accrued,
-        exp_by_cat=exp_by_cat,
-        monthly=monthly,
+        "profit.html", rep=rep, total_debt=debt["total"], teacher_accrued=teacher_accrued,
+        accrual_month=month, monthly=monthly, branches=branches, branch_id=bid,
     )
 
 
 # ==================== TEACHERS & COURSES ====================
 
+def _teachers_visible():
+    """Menejer faqat o'z filialida guruhi bor o'qituvchilarni ko'radi."""
+    bid = own_branch_id()
+    if bid:
+        return query(
+            "SELECT * FROM teachers t WHERE t.id IN (SELECT teacher_id FROM study_groups WHERE branch_id = %s) ORDER BY t.id DESC",
+            (bid,),
+        )
+    return query("SELECT * FROM teachers t ORDER BY t.id DESC")
+
+
 @app.route("/teachers")
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def teachers():
-    rows = query(
-        "SELECT t.*, "
-        "(SELECT COUNT(*) FROM study_groups g WHERE g.teacher_id = t.id AND g.status='active') AS group_count, "
-        "(SELECT COUNT(*) FROM enrollments e JOIN study_groups g ON g.id = e.group_id WHERE g.teacher_id = t.id AND e.status='active' AND g.status='active') AS student_count, "
-        "(SELECT COALESCE(SUM(e.monthly_fee * (1 - e.discount_percent/100) * t.salary_percent / 100), 0) "
-        " FROM enrollments e JOIN study_groups g ON g.id = e.group_id WHERE g.teacher_id = t.id AND e.status='active' AND g.status='active') AS monthly_salary, "
-        "(SELECT COUNT(DISTINCT CONCAT(a.group_id, '-', a.lesson_date)) FROM attendance a JOIN study_groups g ON g.id = a.group_id "
-        " WHERE g.teacher_id = t.id AND YEAR(a.lesson_date)=YEAR(CURDATE()) AND MONTH(a.lesson_date)=MONTH(CURDATE())) AS lessons_count, "
-        "(SELECT COALESCE(AVG(CASE WHEN a.status IN ('keldi','kechikdi') THEN 100 ELSE 0 END), 100) "
-        " FROM attendance a JOIN study_groups g ON g.id = a.group_id WHERE g.teacher_id = t.id AND a.lesson_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)) AS att_rate, "
-        "(SELECT COALESCE(SUM(amount), 0) FROM teacher_payouts tp WHERE tp.teacher_id = t.id) AS total_paid "
-        "FROM teachers t ORDER BY t.id DESC"
-    )
+    month = finance.parse_month(request.args.get("month"))
+    bid = own_branch_id()
+    rows = _teachers_visible()
     for r in rows:
-        base = float(r["monthly_salary"] or 0)
-        hourly = float(r.get("hourly_rate") or 0) * int(r["lessons_count"] or 0)
-        att = float(r["att_rate"] or 0)
-        bonus = round(base * 0.05, 0) if (att >= 85 and int(r["lessons_count"] or 0) > 0) else 0
-        r["hourly_bonus"] = hourly
-        r["kpi_bonus"] = bonus
-        r["kpi_total"] = base + hourly + bonus
-    return render_template("teachers.html", teachers=rows)
+        sal = finance.teacher_salary(r, month, bid)
+        counts = query(
+            "SELECT COUNT(DISTINCT g.id) AS gc, COUNT(e.id) AS sc FROM study_groups g "
+            "LEFT JOIN enrollments e ON e.group_id = g.id AND e.status = 'active' "
+            "WHERE g.teacher_id = %s AND g.status = 'active'" + (" AND g.branch_id = %s" if bid else ""),
+            [r["id"]] + ([bid] if bid else []), one=True,
+        )
+        r.update({
+            "group_count": counts["gc"], "student_count": counts["sc"], "monthly_salary": sal["share"],
+            "lessons_count": sal["lessons"], "att_rate": sal["att_rate"], "hourly_bonus": sal["hourly"],
+            "kpi_bonus": sal["bonus"], "kpi_total": sal["total"], "total_paid": sal["paid"],
+            "remaining": sal["remaining"], "estimated": sal["estimated"],
+        })
+    return render_template("teachers.html", teachers=rows, month=month)
 
 
 @app.route("/teachers/add", methods=["GET", "POST"])
@@ -1669,44 +1749,48 @@ def teacher_view(tid):
     teacher = query("SELECT * FROM teachers WHERE id = %s", (tid,), one=True)
     if not teacher:
         abort(404)
+    bid = own_branch_id()
+    if bid and not query("SELECT id FROM study_groups WHERE teacher_id = %s AND branch_id = %s LIMIT 1", (tid, bid), one=True):
+        abort(403, "Bu o'qituvchi boshqa filialda ishlaydi.")
+    month = finance.parse_month(request.args.get("month"))
+    g_sql, g_p = (" AND g.branch_id = %s", [bid]) if bid else ("", [])
     groups = query(
         "SELECT g.*, c.name AS course_name, "
         "(SELECT COUNT(*) FROM enrollments e WHERE e.group_id = g.id AND e.status='active') AS student_count, "
-        "(SELECT COALESCE(SUM(e.monthly_fee * (1 - e.discount_percent/100)), 0) FROM enrollments e WHERE e.group_id = g.id AND e.status='active') AS group_tuition "
-        "FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.teacher_id = %s",
-        (tid,),
+        "(SELECT COALESCE(SUM(mc.amount), 0) FROM monthly_charges mc WHERE mc.group_id = g.id "
+        " AND mc.charge_type = 'tuition' AND mc.period_month = %s) AS group_tuition "
+        "FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.teacher_id = %s" + g_sql,
+        [month, tid] + g_p,
     )
-    payouts = query("SELECT * FROM teacher_payouts WHERE teacher_id = %s ORDER BY payout_date DESC", (tid,))
-    total_tuition = sum(float(g["group_tuition"] or 0) for g in groups if g["status"] == "active")
-    monthly_salary = total_tuition * float(teacher["salary_percent"] or 0) / 100.0
-    total_paid = sum(float(p["amount"] or 0) for p in payouts)
-    return render_template(
-        "teacher_view.html",
-        teacher=teacher,
-        groups=groups,
-        payouts=payouts,
-        total_tuition=total_tuition,
-        monthly_salary=monthly_salary,
-        total_paid=total_paid,
-    )
+    payouts = query("SELECT * FROM teacher_payouts WHERE teacher_id = %s ORDER BY payout_date DESC, id DESC", (tid,))
+    sal = finance.teacher_salary(teacher, month, bid)
+    return render_template("teacher_view.html", teacher=teacher, groups=groups, payouts=payouts, sal=sal, month=month)
 
 
 @app.route("/teachers/<int:tid>/payout", methods=["POST"])
 @login_required(["admin", "accountant"])
 def teacher_payout(tid):
-    execute(
+    if not query("SELECT id FROM teachers WHERE id = %s", (tid,), one=True):
+        abort(404)
+    try:
+        amount = float(request.form.get("amount") or 0)
+    except ValueError:
+        amount = 0
+    if amount <= 0:
+        flash("Summa musbat bo'lishi kerak.", "error")
+        return redirect(url_for("teacher_view", tid=tid))
+    pdate = finance.parse_date(request.form.get("payout_date"), date.today())
+    if _day_closed(pdate):
+        flash("Bu kunning kassasi yopilgan. Boshqa sanani tanlang.", "error")
+        return redirect(url_for("teacher_view", tid=tid))
+    month = finance.parse_month(request.form.get("period_month"))
+    pid = execute(
         "INSERT INTO teacher_payouts (teacher_id, amount, payout_date, period_month, note, created_by) VALUES (%s, %s, %s, %s, %s, %s)",
-        (
-            tid,
-            float(request.form.get("amount") or 0),
-            request.form.get("payout_date") or date.today().isoformat(),
-            request.form.get("period_month", date.today().strftime("%Y-%m")),
-            request.form.get("note", "").strip(),
-            session["user"]["id"],
-        ),
+        (tid, amount, pdate.isoformat(), month, request.form.get("note", "").strip(), session["user"]["id"]),
     )
+    log_audit("payout", "teacher", tid, f"{month} uchun {amount:.0f} so'm (to'lov #{pid})")
     flash("O'qituvchiga ish haqi to'landi.", "success")
-    return redirect(url_for("teacher_view", tid=tid))
+    return redirect(url_for("teacher_view", tid=tid, month=month))
 
 
 @app.route("/courses")
@@ -1978,55 +2062,64 @@ def lead_convert(lid):
 @app.route("/reports")
 @login_required(["admin", "manager", "accountant"])
 def reports():
+    bid = own_branch_id()
+    g_join = " AND g.branch_id = %s" if bid else ""
     by_course = query(
         "SELECT c.name, c.monthly_fee, COUNT(DISTINCT g.id) AS groups_cnt, "
         "COUNT(DISTINCT e.student_id) AS students_cnt, "
         "COALESCE(SUM(e.monthly_fee * (1 - e.discount_percent/100)), 0) AS expected_rev "
         "FROM courses c "
-        "LEFT JOIN study_groups g ON g.course_id = c.id AND g.status = 'active' "
+        "LEFT JOIN study_groups g ON g.course_id = c.id AND g.status = 'active'" + g_join + " "
         "LEFT JOIN enrollments e ON e.group_id = g.id AND e.status = 'active' "
-        "GROUP BY c.id ORDER BY expected_rev DESC"
+        "GROUP BY c.id, c.name, c.monthly_fee ORDER BY expected_rev DESC",
+        [bid] if bid else [],
     )
     by_branch = query(
         "SELECT b.name, "
         "(SELECT COUNT(*) FROM students s WHERE s.branch_id = b.id AND s.status='active') AS students_cnt, "
         "(SELECT COUNT(*) FROM study_groups g WHERE g.branch_id = b.id AND g.status='active') AS groups_cnt, "
-        "(SELECT COALESCE(SUM(ABS(s.balance)), 0) FROM students s WHERE s.branch_id = b.id AND s.balance < 0 AND s.status='active') AS debt_sum "
-        "FROM branches b WHERE b.is_active = 1"
+        "(SELECT COALESCE(SUM(ABS(s.balance)), 0) FROM students s WHERE s.branch_id = b.id AND " + finance.DEBTOR_WHERE + ") AS debt_sum "
+        "FROM branches b WHERE b.is_active = 1" + (" AND b.id = %s" if bid else ""),
+        [bid] if bid else [],
     )
     by_method = query(
-        "SELECT method, COUNT(*) AS cnt, SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END) AS total "
-        "FROM payments GROUP BY method ORDER BY total DESC"
+        "SELECT p.method, COUNT(*) AS cnt, SUM(CASE WHEN p.is_refund=0 THEN p.amount ELSE -p.amount END) AS total "
+        "FROM payments p JOIN students s ON s.id = p.student_id WHERE 1=1" + (" AND s.branch_id = %s" if bid else "") +
+        " GROUP BY p.method ORDER BY total DESC",
+        [bid] if bid else [],
     )
     return render_template("reports.html", by_course=by_course, by_branch=by_branch, by_method=by_method)
+
+
+def _xlsx_response(wb, name):
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=name)
 
 
 @app.route("/reports/teachers.xlsx")
 @login_required(["admin", "manager", "accountant"])
 def rep_teachers():
+    month = finance.parse_month(request.args.get("month"))
+    bid = own_branch_id()
     wb = Workbook()
     ws = wb.active
     ws.title = "Oqituvchilar"
-    ws.append(["ID", "Ism Familiya", "Mutaxassislik", "Ulush %", "Guruhlar", "O'quvchilar", "Hisoblangan oylik", "To'langan"])
-    rows = query(
-        "SELECT t.id, t.full_name, t.specialty, t.salary_percent, "
-        "(SELECT COUNT(*) FROM study_groups g WHERE g.teacher_id=t.id AND g.status='active') AS gc, "
-        "(SELECT COUNT(*) FROM enrollments e JOIN study_groups g ON g.id=e.group_id WHERE g.teacher_id=t.id AND e.status='active') AS sc, "
-        "(SELECT COALESCE(SUM(e.monthly_fee*(1-e.discount_percent/100)*t.salary_percent/100),0) FROM enrollments e JOIN study_groups g ON g.id=e.group_id WHERE g.teacher_id=t.id AND e.status='active') AS sal, "
-        "(SELECT COALESCE(SUM(amount),0) FROM teacher_payouts tp WHERE tp.teacher_id=t.id) AS paid "
-        "FROM teachers t ORDER BY t.id"
-    )
-    for r in rows:
-        ws.append([r["id"], _safe_xlsx_cell(r["full_name"]), _safe_xlsx_cell(r["specialty"]), float(r["salary_percent"]), r["gc"], r["sc"], float(r["sal"]), float(r["paid"])])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_oqituvchilar.xlsx")
+    ws.append(["ID", "Ism Familiya", "Mutaxassislik", "Oy", "Ulush %", "Asos (oylik hisoblar)", "Ulush", "Darslar",
+               "Soatbay haq", "Davomat %", "Bonus", "Jami maosh", "Shu oy to'langan", "Qoldiq", "Taxminiy"])
+    for t in _teachers_visible():
+        sal = finance.teacher_salary(t, month, bid)
+        ws.append([t["id"], _safe_xlsx_cell(t["full_name"]), _safe_xlsx_cell(t["specialty"]), month, sal["percent"],
+                   sal["tuition"], sal["share"], sal["lessons"], sal["hourly"], sal["att_rate"], sal["bonus"],
+                   sal["total"], sal["paid"], sal["remaining"], "ha" if sal["estimated"] else "yo'q"])
+    return _xlsx_response(wb, f"algoritm_oqituvchilar_{month}.xlsx")
 
 
 @app.route("/reports/groups.xlsx")
 @login_required(["admin", "manager", "accountant"])
 def rep_groups():
+    bid = own_branch_id()
     wb = Workbook()
     ws = wb.active
     ws.title = "Guruhlar"
@@ -2035,39 +2128,43 @@ def rep_groups():
         "SELECT g.id, g.name, c.name AS cname, t.full_name AS tname, g.schedule_days, g.schedule_time, g.max_students, "
         "(SELECT COUNT(*) FROM enrollments e WHERE e.group_id=g.id AND e.status='active') AS sc, "
         "(SELECT COALESCE(SUM(e.monthly_fee*(1-e.discount_percent/100)),0) FROM enrollments e WHERE e.group_id=g.id AND e.status='active') AS rev "
-        "FROM study_groups g JOIN courses c ON c.id=g.course_id LEFT JOIN teachers t ON t.id=g.teacher_id ORDER BY g.id"
+        "FROM study_groups g JOIN courses c ON c.id=g.course_id LEFT JOIN teachers t ON t.id=g.teacher_id "
+        "WHERE 1=1" + (" AND g.branch_id = %s" if bid else "") + " ORDER BY g.id",
+        [bid] if bid else [],
     )
     for r in rows:
         ws.append([r["id"], _safe_xlsx_cell(r["name"]), _safe_xlsx_cell(r["cname"]), _safe_xlsx_cell(r["tname"] or ""), f"{r['schedule_days']} {r['schedule_time']}", r["sc"], r["max_students"], float(r["rev"])])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_guruhlar.xlsx")
+    return _xlsx_response(wb, "algoritm_guruhlar.xlsx")
 
 
 @app.route("/reports/profit.xlsx")
 @login_required(["admin", "accountant"])
 def rep_profit():
+    d_from, d_to = _period_from_request(request.args)
+    bid = request.args.get("branch_id", type=int) or None
+    rep = finance.profit_report(d_from, d_to, bid)
     wb = Workbook()
     ws = wb.active
     ws.title = "Moliya_PL"
+    ws.append(["Davr", f"{rep['date_from']} — {rep['date_to']}"])
     ws.append(["Ko'rsatkich", "Summa (so'm)"])
-    inc = float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END),0) AS s FROM payments", one=True)["s"])
-    exp = float(query("SELECT COALESCE(SUM(amount),0) AS s FROM expenses", one=True)["s"])
-    pay = float(query("SELECT COALESCE(SUM(amount),0) AS s FROM teacher_payouts", one=True)["s"])
-    ws.append(["Jami tushum", inc])
-    ws.append(["Jami xarajatlar", exp])
-    ws.append(["O'qituvchi maoshlari", pay])
-    ws.append(["Sof foyda", inc - exp - pay])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_moliya_hisobot.xlsx")
+    ws.append(["Tushum (kelgan pul, qaytarishlar ayirilgan)", rep["income"]])
+    ws.append(["Hisoblangan oyliklar (shu oylar uchun)", rep["accrued"]])
+    ws.append(["Xarajatlar", rep["exp"]])
+    ws.append(["O'qituvchilarga to'langan maosh", rep["payouts"]])
+    ws.append(["Sof foyda", rep["net"]])
+    ws.append(["Rentabellik, %", rep["margin_pct"]])
+    ws.append([])
+    ws.append(["Xarajat turi", "Summa"])
+    for c in rep["exp_by_cat"]:
+        ws.append([c["category"], float(c["total"])])
+    return _xlsx_response(wb, f"algoritm_moliya_{rep['date_from']}_{rep['date_to']}.xlsx")
 
 
 @app.route("/reports/attendance.xlsx")
 @login_required(["admin", "manager", "accountant"])
 def rep_attendance():
+    bid = own_branch_id()
     wb = Workbook()
     ws = wb.active
     ws.title = "Davomat"
@@ -2075,59 +2172,63 @@ def rep_attendance():
     rows = query(
         "SELECT a.lesson_date, g.name AS gname, s.full_name AS sname, a.status, a.note "
         "FROM attendance a JOIN study_groups g ON g.id=a.group_id JOIN students s ON s.id=a.student_id "
-        "ORDER BY a.lesson_date DESC LIMIT 2000"
+        "WHERE 1=1" + (" AND g.branch_id = %s" if bid else "") + " ORDER BY a.lesson_date DESC LIMIT 5000",
+        [bid] if bid else [],
     )
     for r in rows:
         ws.append([str(r["lesson_date"]), _safe_xlsx_cell(r["gname"]), _safe_xlsx_cell(r["sname"]), r["status"], _safe_xlsx_cell(r["note"])])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_davomat.xlsx")
+    return _xlsx_response(wb, "algoritm_davomat.xlsx")
 
 
 @app.route("/reports/students.xlsx")
 @login_required(["admin", "manager", "accountant"])
 def rep_students():
+    bf_sql, bf_params = branch_filter_sql()
     wb = Workbook()
     ws = wb.active
     ws.title = "Oquvchilar"
     ws.append(["ID", "Ism Familiya", "Telefon", "Ota-ona", "Balans", "Holat"])
-    for r in query("SELECT id, full_name, phone, parent_phone, balance, status FROM students ORDER BY id"):
+    for r in query("SELECT id, full_name, phone, parent_phone, balance, status FROM students WHERE 1=1 " + bf_sql + "ORDER BY id", bf_params):
         ws.append([r["id"], _safe_xlsx_cell(r["full_name"]), _safe_xlsx_cell(r["phone"]), _safe_xlsx_cell(r["parent_phone"]), float(r["balance"]), r["status"]])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_oquvchilar.xlsx")
+    return _xlsx_response(wb, "algoritm_oquvchilar.xlsx")
 
 
 @app.route("/reports/payments.xlsx")
 @login_required(["admin", "manager", "accountant"])
 def rep_payments():
+    d_from, d_to = _period_from_request(request.args) if request.args.get("from") else (date(2000, 1, 1), date(2100, 1, 1))
+    bf_sql, bf_params = branch_filter_sql("s")
     wb = Workbook()
     ws = wb.active
     ws.title = "Tolovlar"
-    ws.append(["ID", "Sana", "O'quvchi", "Summa", "Usul", "Chek", "Izoh"])
-    for r in query("SELECT p.*, s.full_name FROM payments p JOIN students s ON s.id = p.student_id ORDER BY p.id DESC"):
-        ws.append([r["id"], str(r["payment_date"]), _safe_xlsx_cell(r["full_name"]), float(r["amount"]), r["method"], r["receipt_no"], _safe_xlsx_cell(r["note"])])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_tolovlar.xlsx")
+    # Qaytarishlar manfiy: ustunni qo'shsangiz, aniq tushum chiqadi (ekrandagi bilan bir xil)
+    ws.append(["ID", "Sana", "O'quvchi", "Summa", "Turi", "Usul", "Chek", "Qaytarilgan to'lov", "Izoh"])
+    rows = query(
+        "SELECT p.*, s.full_name FROM payments p JOIN students s ON s.id = p.student_id "
+        "WHERE p.payment_date BETWEEN %s AND %s " + bf_sql + "ORDER BY p.id DESC",
+        [d_from.isoformat(), d_to.isoformat()] + bf_params,
+    )
+    for r in rows:
+        amt = float(r["amount"]) * (-1 if r["is_refund"] else 1)
+        ws.append([r["id"], str(r["payment_date"]), _safe_xlsx_cell(r["full_name"]), amt,
+                   "qaytarish" if r["is_refund"] else "to'lov", r["method"], r["receipt_no"],
+                   r.get("refund_of") or "", _safe_xlsx_cell(r["note"])])
+    ws.append([])
+    ws.append(["", "", "Jami", sum(float(r["amount"]) * (-1 if r["is_refund"] else 1) for r in rows)])
+    return _xlsx_response(wb, "algoritm_tolovlar.xlsx")
 
 
 @app.route("/reports/debtors.xlsx")
 @login_required(["admin", "manager", "accountant"])
 def rep_debtors():
+    bf_sql, bf_params = branch_filter_sql("s")
     wb = Workbook()
     ws = wb.active
     ws.title = "Qarzdorlar"
-    ws.append(["ID", "Ism Familiya", "Telefon", "Qarz summasi"])
-    for r in query("SELECT id, full_name, phone, balance FROM students WHERE balance < 0 ORDER BY balance ASC"):
-        ws.append([r["id"], _safe_xlsx_cell(r["full_name"]), _safe_xlsx_cell(r["phone"]), float(r["balance"])])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_qarzdorlar.xlsx")
+    ws.append(["ID", "Ism Familiya", "Telefon", "Holat", "Qarz summasi"])
+    for r in query("SELECT id, full_name, phone, status, balance FROM students s WHERE " + finance.DEBTOR_WHERE + " " + bf_sql + "ORDER BY balance ASC", bf_params):
+        ws.append([r["id"], _safe_xlsx_cell(r["full_name"]), _safe_xlsx_cell(r["phone"]), r["status"], float(r["balance"])])
+    return _xlsx_response(wb, "algoritm_qarzdorlar.xlsx")
 
 
 @app.route("/tasks", methods=["GET", "POST"])
@@ -2160,6 +2261,12 @@ def tasks_page():
         "LEFT JOIN students s ON s.id = tk.student_id "
         "LEFT JOIN users u ON u.id = tk.assigned_to WHERE 1=1 "
     )
+    params = []
+    bid = own_branch_id()
+    if bid:
+        sql += (" AND (s.branch_id = %s OR l.branch_id = %s OR tk.assigned_to IN (SELECT id FROM users WHERE branch_id = %s) "
+                "OR tk.created_by IN (SELECT id FROM users WHERE branch_id = %s))")
+        params += [bid, bid, bid, bid]
     if flt == "pending":
         sql += " AND tk.status = 'pending'"
     elif flt == "overdue":
@@ -2168,10 +2275,11 @@ def tasks_page():
         sql += " AND tk.status = 'done'"
     sql += " ORDER BY tk.status ASC, tk.due_date ASC, tk.due_time ASC"
 
-    rows = query(sql)
-    leads_list = query("SELECT id, full_name, phone FROM leads WHERE status != 'yozildi' ORDER BY id DESC LIMIT 40")
-    students_list = query("SELECT id, full_name, phone FROM students WHERE status='active' ORDER BY full_name LIMIT 60")
-    staff = query("SELECT id, full_name FROM users WHERE is_active=1 AND role != 'teacher'")
+    rows = query(sql, params)
+    b_sql, b_p = (" AND branch_id = %s", [bid]) if bid else ("", [])
+    leads_list = query("SELECT id, full_name, phone FROM leads WHERE status != 'yozildi'" + b_sql + " ORDER BY id DESC LIMIT 40", b_p)
+    students_list = query("SELECT id, full_name, phone FROM students WHERE status='active'" + b_sql + " ORDER BY full_name LIMIT 60", b_p)
+    staff = query("SELECT id, full_name FROM users WHERE is_active=1 AND role != 'teacher'" + b_sql, b_p)
     return render_template("tasks.html", tasks=rows, flt=flt, leads=leads_list, students=students_list, staff=staff)
 
 
