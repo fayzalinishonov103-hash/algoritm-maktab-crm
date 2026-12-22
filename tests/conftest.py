@@ -17,6 +17,8 @@ os.environ.update({
     "SEED_DEMO_PASSWORDS": "1",
     "FLASK_DEBUG": "0",
     "TELEGRAM_BOT_TOKEN": "",
+    "ALGORITM_TESTING": "1",
+    "BACKUP_DIR": os.path.join(_TMP, "backups"),
 })
 
 # Ixtiyoriy: MySQL'da sinash uchun TEST_DB_ENGINE=mysql (DB_HOST, DB_USER, DB_PASSWORD bilan)

@@ -315,31 +315,6 @@ def init_db():
     print(f"Database initialized! ({'SQLite' if is_sqlite() else 'MySQL'})")
 
 
-def backup_db(filepath):
-    if is_sqlite():
-        import shutil
-        shutil.copy2(config.SQLITE_PATH, filepath)
-        return True, filepath
-    from datetime import datetime as dt
-    import subprocess
-    cfg = get_db_config()
-    try:
-        cmd = [
-            "mysqldump", f"-h{cfg['host']}", f"-P{cfg['port']}",
-            f"-u{cfg['user']}", f"-p{cfg['password']}",
-            "--single-transaction", cfg["database"],
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        if res.returncode == 0:
-            with open(filepath, "w", encoding="utf-8") as f:
-                f.write(f"-- Backup: {cfg['database']} at {dt.now()}\n")
-                f.write(res.stdout)
-            return True, filepath
-    except Exception:
-        pass
-    return False, filepath
-
-
 def health_check():
     try:
         with db_conn() as conn:

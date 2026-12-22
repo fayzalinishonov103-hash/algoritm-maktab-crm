@@ -2,17 +2,57 @@
 {% block title %}Excel Import — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
-  <h1>O'quvchilarni Excel dan import qilish</h1>
+  <h1>O'quvchilarni Excel'dan import qilish</h1>
   <a class="btn" href="{{ url_for('import_template') }}">📥 Shablon yuklab olish (.xlsx)</a>
 </div>
+{% if rows is none %}
 <div class="card">
+  <p>Shablonda: ism, telefon, ota-ona, filial, guruh, oylik narx, chegirma, qo'shilgan sana va boshlang'ich balans. Avval tekshiruv natijasi ko'rsatiladi, hech narsa yozilmaydi.</p>
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="fg">
       <label>Excel fayl (.xlsx)</label>
       <input type="file" name="file" accept=".xlsx,.xlsm" required>
     </div>
-    <button class="btn primary">Import qilish</button>
+    <button class="btn primary">Tekshirish</button>
   </form>
 </div>
+{% else %}
+<div class="card">
+  <div class="head-row" style="margin:0 0 10px;">
+    <h2 style="margin:0;">Tekshiruv: {{ ok_count }} ta qator tayyor, {{ rows|length - ok_count }} ta xato</h2>
+    <div style="display:flex;gap:8px;">
+      <a class="btn" href="{{ url_for('students_import') }}">Boshqa fayl</a>
+      {% if ok_count %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="confirm_id" value="{{ confirm_id }}">
+        <button class="btn primary">✅ {{ ok_count }} ta o'quvchini qo'shish</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Qator</th><th>Ism</th><th>Telefon</th><th>Guruh</th><th>Narx / chegirma</th><th>Sana</th><th>Balans</th><th>Holat</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.line }}</td>
+        <td>{{ r.full_name }}</td>
+        <td>{{ r.phone }}</td>
+        <td>{{ r.group_name or '—' }}</td>
+        <td>{% if r.group_id %}{{ r.monthly_fee | money }}{% if r.discount %} −{{ r.discount|round(1) }}%{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ r.start_date }}</td>
+        <td>{{ r.opening_balance | money }}</td>
+        <td>
+          {% if r.errors %}<span class="badge bad">{{ r.errors|join(', ') }}</span>
+          {% else %}<span class="badge ok">Tayyor</span>{% endif %}
+          {% if r.warnings %}<br><small style="color:var(--warn);">{{ r.warnings|join(', ') }}</small>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% endblock %}

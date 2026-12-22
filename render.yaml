@@ -38,3 +38,9 @@ services:
 #    hamda envVars ga:
 #      - key: SQLITE_PATH
 #        value: /var/data/algoritm_maktab.db
+#      - key: BACKUP_DIR
+#        value: /var/data/backups
+#
+# Zaxira: har kuni BACKUP_TIME da avtomatik olinadi. Bepul tarifda disk bilan birga
+# o'chadi, shuning uchun TELEGRAM_BOT_TOKEN va TELEGRAM_CHAT_ID ni kiriting: har bir
+# nusxa Telegram'ga ham yuboriladi.

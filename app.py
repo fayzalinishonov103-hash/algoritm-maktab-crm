@@ -1,5 +1,6 @@
 import hashlib
 import io
+import re
 import os
 import secrets
 import sqlite3
@@ -22,8 +23,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from config import config
 import finance
 import ledger
+import backup as backup_mod
 import db as db_module
-from db import backup_db, execute, health_check, init_db, is_sqlite, query, transaction
+from db import execute, health_check, init_db, is_sqlite, query, transaction
 from schema import seed_initial_data, migrate_schema
 from agents.ai_agent import analyze_lead, answer_school_question, generate_daily_summary, send_telegram_message
 
@@ -55,6 +57,8 @@ def ensure_ready():
         seed_initial_data()
         ledger.backfill_once()
         _DB_READY = True
+        if not os.getenv("ALGORITM_TESTING"):
+            backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg))
         if os.getenv("RENDER") and is_sqlite() and not config.SQLITE_PATH.startswith("/var/data"):
             print(
                 "[OGOHLANTIRISH] SQLite vaqtinchalik diskda: qayta deploy yoki restartda barcha "
@@ -866,40 +870,160 @@ def student_delete(sid):
     return redirect(url_for("students"))
 
 
+IMPORT_COLUMNS = [
+    "Ism Familiya", "Telefon", "Ota-ona ismi", "Ota-ona telefoni", "Filial", "Guruh",
+    "Oylik narx", "Chegirma %", "Qo'shilgan sana", "Boshlang'ich balans",
+]
+
+
+def _cell_num(v):
+    if v is None or str(v).strip() == "":
+        return None
+    try:
+        return float(str(v).replace(" ", "").replace(",", "."))
+    except ValueError:
+        return "xato"
+
+
+def _cell_date(v):
+    if v is None or str(v).strip() == "":
+        return None
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(str(v).strip(), fmt).date().isoformat()
+        except ValueError:
+            pass
+    return "xato"
+
+
+def _parse_import(f):
+    """Excel qatorlarini tekshiradi; har bir qator uchun xatolar va ogohlantirishlar ro'yxati."""
+    wb = load_workbook(f, read_only=True, data_only=True)
+    ws = wb.active
+    bid_forced = own_branch_id()
+    branches = {b["name"].strip().lower(): b["id"] for b in query("SELECT id, name FROM branches WHERE is_active = 1")}
+    groups = query("SELECT g.id, g.name, g.branch_id, c.monthly_fee FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.status = 'active'")
+    phones_db = {r["phone"] for r in query("SELECT phone FROM students")}
+    rows, seen = [], set()
+    for i, row in enumerate(ws.iter_rows(values_only=True), start=1):
+        if i == 1 or not row or not any(row):
+            continue
+        row = list(row) + [None] * (len(IMPORT_COLUMNS) - len(row))
+        name, phone = str(row[0] or "").strip(), str(row[1] or "").strip()
+        r = {"line": i, "full_name": name, "phone": phone, "parent_name": str(row[2] or "").strip(),
+             "parent_phone": str(row[3] or "").strip(), "errors": [], "warnings": []}
+        if not name:
+            r["errors"].append("ism yo'q")
+        if not phone:
+            r["errors"].append("telefon yo'q")
+        elif phone in phones_db or phone in seen:
+            if config.IMPORT_SKIP_DUPLICATES:
+                r["errors"].append("bu telefon allaqachon bor")
+            else:
+                r["warnings"].append("telefon takrorlanadi")
+        seen.add(phone)
+        bname = str(row[4] or "").strip()
+        if bid_forced:
+            r["branch_id"] = bid_forced
+        elif bname:
+            r["branch_id"] = branches.get(bname.lower())
+            if not r["branch_id"]:
+                r["errors"].append(f"filial topilmadi: {bname}")
+        else:
+            r["branch_id"] = config.IMPORT_DEFAULT_BRANCH
+        gname = str(row[5] or "").strip()
+        r["group_id"], r["group_name"] = None, gname
+        fee = _cell_num(row[6])
+        disc = _cell_num(row[7])
+        if gname:
+            match = [g for g in groups if g["name"].strip().lower() == gname.lower()
+                     and (not r.get("branch_id") or g["branch_id"] in (r.get("branch_id"), None))]
+            if not match:
+                r["errors"].append(f"guruh topilmadi: {gname}")
+            else:
+                r["group_id"] = match[0]["id"]
+                if fee is None:
+                    fee = float(match[0]["monthly_fee"] or 0)
+        for label, val in (("oylik narx", fee), ("chegirma", disc)):
+            if val == "xato":
+                r["errors"].append(f"{label} son emas")
+        if isinstance(disc, float) and not 0 <= disc <= 100:
+            r["errors"].append("chegirma 0–100 bo'lishi kerak")
+        r["monthly_fee"] = fee if isinstance(fee, float) else 0.0
+        r["discount"] = disc if isinstance(disc, float) else 0.0
+        start = _cell_date(row[8])
+        if start == "xato":
+            r["errors"].append("sana noto'g'ri (YYYY-MM-DD yoki DD.MM.YYYY)")
+        r["start_date"] = start if start not in (None, "xato") else date.today().isoformat()
+        bal = _cell_num(row[9])
+        if bal == "xato":
+            r["errors"].append("balans son emas")
+        r["opening_balance"] = bal if isinstance(bal, float) else 0.0
+        if gname == "" and (row[6] or row[7]):
+            r["warnings"].append("narx berilgan, lekin guruh yo'q")
+        rows.append(r)
+    return rows
+
+
 @app.route("/students/import", methods=["GET", "POST"])
 @login_required(["admin", "manager", "receptionist"])
 def students_import():
+    """Ikki bosqich: avval tekshirib ko'rsatadi, tasdiqlangandan keyin yozadi."""
+    import json as _json
+
+    if request.method == "POST" and request.form.get("confirm_id"):
+        cid = request.form.get("confirm_id", "")
+        if not re.fullmatch(r"[0-9a-f]{32}", cid):
+            abort(400)
+        path = os.path.join(config.UPLOAD_FOLDER, f"import_{cid}.json")
+        if not os.path.exists(path):
+            flash("Import muddati o'tgan, faylni qayta yuklang.", "error")
+            return redirect(url_for("students_import"))
+        with open(path, encoding="utf-8") as fh:
+            data = _json.load(fh)
+        os.remove(path)
+        if data.get("user_id") != session["user"]["id"]:
+            abort(403)
+        added = 0
+        uid = session["user"]["id"]
+        for r in data["rows"]:
+            if r["errors"]:
+                continue
+            sid = execute(
+                "INSERT INTO students (full_name, phone, parent_name, parent_phone, branch_id) VALUES (%s, %s, %s, %s, %s)",
+                (r["full_name"], r["phone"], r["parent_name"], r["parent_phone"], r["branch_id"]),
+            )
+            if r["group_id"]:
+                enroll_student(sid, r["group_id"], r["start_date"], r["monthly_fee"], r["discount"], note="Excel import")
+            if r["opening_balance"]:
+                transaction(lambda cur, sid=sid, amt=r["opening_balance"]: ledger.post(
+                    cur, sid, amt, "opening", entry_date=r["start_date"], note="Excel'dan boshlang'ich qoldiq", user_id=uid))
+            added += 1
+        skipped = len(data["rows"]) - added
+        log_audit("import", "student", None, f"{added} ta qo'shildi, {skipped} ta o'tkazildi")
+        flash(f"Import yakunlandi: {added} ta qo'shildi, {skipped} ta xato qator o'tkazib yuborildi.", "success")
+        return redirect(url_for("students"))
+
     if request.method == "POST":
         f = request.files.get("file")
-        if not f or not f.filename.endswith((".xlsx", ".xlsm")):
+        if not f or not f.filename.lower().endswith((".xlsx", ".xlsm")):
             flash("Faqat .xlsx fayl yuklang.", "error")
             return redirect(url_for("students_import"))
-        wb = load_workbook(f, read_only=True)
-        ws = wb.active
-        added, skipped = 0, 0
-        for i, row in enumerate(ws.iter_rows(values_only=True), start=1):
-            if i == 1 or not row or not row[0]:
-                continue
-            name = str(row[0]).strip()
-            phone = str(row[1] or "").strip()
-            pname = str(row[2] or "").strip() if len(row) > 2 else ""
-            pphone = str(row[3] or "").strip() if len(row) > 3 else ""
-            if not phone:
-                skipped += 1
-                continue
-            if config.IMPORT_SKIP_DUPLICATES:
-                dup = query("SELECT id FROM students WHERE phone = %s", (phone,), one=True)
-                if dup:
-                    skipped += 1
-                    continue
-            execute(
-                "INSERT INTO students (full_name, phone, parent_name, parent_phone, branch_id) VALUES (%s, %s, %s, %s, %s)",
-                (name, phone, pname, pphone, own_branch_id() or config.IMPORT_DEFAULT_BRANCH),
-            )
-            added += 1
-        flash(f"Import yakunlandi: {added} ta qo'shildi, {skipped} ta o'tkazib yuborildi.", "success")
-        return redirect(url_for("students"))
-    return render_template("import_students.html")
+        try:
+            rows = _parse_import(f)
+        except Exception:
+            flash("Faylni o'qib bo'lmadi. Shablondan foydalaning.", "error")
+            return redirect(url_for("students_import"))
+        cid = secrets.token_hex(16)
+        with open(os.path.join(config.UPLOAD_FOLDER, f"import_{cid}.json"), "w", encoding="utf-8") as fh:
+            _json.dump({"user_id": session["user"]["id"], "rows": rows}, fh, ensure_ascii=False)
+        ok = sum(1 for r in rows if not r["errors"])
+        return render_template("import_students.html", rows=rows, confirm_id=cid, ok_count=ok)
+    return render_template("import_students.html", rows=None)
 
 
 @app.route("/students/import/shablon.xlsx")
@@ -908,12 +1032,23 @@ def import_template():
     wb = Workbook()
     ws = wb.active
     ws.title = "Oquvchilar"
-    ws.append(["Ism Familiya", "Telefon", "Ota-ona ismi", "Ota-ona telefoni"])
-    ws.append(["Ali Valiyev", "+998 90 123 45 67", "Vali aka", "+998 90 123 00 00"])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name="algoritm_import_shablon.xlsx")
+    ws.append(IMPORT_COLUMNS)
+    branch = query("SELECT name FROM branches WHERE is_active = 1 ORDER BY id LIMIT 1", one=True)
+    grp = query("SELECT name FROM study_groups WHERE status = 'active' ORDER BY id LIMIT 1", one=True)
+    ws.append(["Ali Valiyev", "+998 90 123 45 67", "Vali aka", "+998 90 123 00 00",
+               branch["name"] if branch else "", grp["name"] if grp else "", 950000, 10, date.today().strftime("%d.%m.%Y"), -150000])
+    for col, w in zip("ABCDEFGHIJ", (22, 18, 16, 18, 24, 20, 12, 11, 15, 18)):
+        ws.column_dimensions[col].width = w
+    note = wb.create_sheet("Izoh")
+    for line in (
+        "Majburiy: Ism Familiya va Telefon.",
+        "Filial va Guruh nomi tizimdagidek yozilsin. Guruh bo'lmasa, o'quvchi guruhsiz qo'shiladi.",
+        "Oylik narx bo'sh qolsa, kurs narxi olinadi. Chegirma: 0–100.",
+        "Qo'shilgan sana: oylik shu kundan hisoblanadi (YYYY-MM-DD yoki DD.MM.YYYY).",
+        "Boshlang'ich balans: qarz bo'lsa manfiy (-150000), oldindan to'lagan bo'lsa musbat.",
+    ):
+        note.append([line])
+    return _xlsx_response(wb, "algoritm_import_shablon.xlsx")
 
 
 # ==================== GROUPS, ATTENDANCE, GRADES ====================
@@ -2774,21 +2909,43 @@ def audit():
 @app.route("/backup")
 @login_required(["admin"])
 def backup():
-    bdir = os.path.join(os.path.dirname(__file__), "backups")
-    files = sorted(os.listdir(bdir), reverse=True) if os.path.exists(bdir) else []
-    return render_template("backup.html", files=files)
+    return render_template(
+        "backup.html", files=backup_mod.list_backups(), auto=config.BACKUP_AUTO, backup_time=config.BACKUP_TIME,
+        keep_days=config.BACKUP_KEEP_DAYS, offsite=bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID),
+    )
 
 
-@app.route("/backup/download")
+@app.route("/backup/create", methods=["POST"])
 @login_required(["admin"])
-def backup_download():
-    fname = f"algoritm_maktab_{datetime.now().strftime('%Y-%m-%d_%H%M')}.sql"
-    fpath = os.path.join(os.path.dirname(__file__), "backups", fname)
-    ok, path = backup_db(fpath)
-    if ok:
-        return send_file(path, as_attachment=True, download_name=fname)
-    flash("Zaxira nusxa yaratishda xatolik.", "error")
+def backup_create():
+    try:
+        name, res = backup_mod.make_backup()
+    except Exception as e:
+        flash(f"Zaxira nusxa yaratishda xatolik: {e}", "error")
+        return redirect(url_for("backup"))
+    log_audit("backup", "backup", None, f"{name}: {res.get('message')}")
+    flash(f"Zaxira olindi: {name}. {res.get('message')}", "success" if res.get("ok") else "error")
     return redirect(url_for("backup"))
+
+
+@app.route("/backup/verify/<name>", methods=["POST"])
+@login_required(["admin"])
+def backup_verify(name):
+    if not backup_mod.safe_path(name):
+        abort(404)
+    res = backup_mod.verify_backup(name)
+    flash(res["message"], "success" if res["ok"] else "error")
+    return redirect(url_for("backup"))
+
+
+@app.route("/backup/download/<name>")
+@login_required(["admin"])
+def backup_download(name):
+    path = backup_mod.safe_path(name)
+    if not path:
+        abort(404)
+    log_audit("backup_download", "backup", None, name)
+    return send_file(path, as_attachment=True, download_name=name)
 
 
 @app.route("/settings", methods=["GET", "POST"])
