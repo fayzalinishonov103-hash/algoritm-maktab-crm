@@ -366,3 +366,15 @@ def test_parent_bot_webhook_per_center(mt, monkeypatch):
     _set_dates("iota", trial=(date.today() - timedelta(days=40)).isoformat())
     assert c.post(f"/m/iota/telegram/webhook/{secret}", json=upd, headers=hdr).status_code == 200
     assert calls and "Iota" in calls[-1][1]["text"]
+
+
+def test_pwa_per_tenant(mt):
+    owner = mt.app.test_client()
+    owner_login(owner)
+    create(owner, "pwam", "Pwa markazi")
+    c = mt.app.test_client()
+    m = c.get("/m/pwam/manifest.webmanifest").get_json()
+    assert m["start_url"] == "/m/pwam/?src=app" and m["scope"] == "/m/pwam/" and m["short_name"] == "Pwa markazi"
+    sw = c.get("/m/pwam/sw.js")
+    assert sw.status_code == 200 and sw.headers["Service-Worker-Allowed"] == "/m/pwam/"
+    assert "const ROOT = '/m/pwam';" in sw.get_data(as_text=True)

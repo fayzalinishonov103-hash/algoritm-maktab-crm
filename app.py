@@ -27,6 +27,7 @@ import finance
 import ledger
 import backup as backup_mod
 import db as db_module
+import analytics
 import debts
 import evening
 import parent_bot
@@ -212,6 +213,9 @@ def _reset_db_target(exc=None):
 
 
 _PLATFORM_OPEN = ("static", "health", "landing")
+# Telefonga o'rnatish fayllari: kirishsiz va obuna holatidan qat'i nazar ochiq
+_PWA_EPS = ("pwa_manifest", "pwa_sw", "pwa_offline")
+_ALWAYS_OPEN = ("static", "health") + _PWA_EPS
 
 
 def _subscription_gate():
@@ -231,7 +235,7 @@ def _subscription_gate():
             flash("Markaz obunasi to'xtatilgan. Direktorga murojaat qiling.", "error")
             return redirect(url_for("login"))
         admin_ok = user and (ep in ("reports", "profile", "subscription_info") or request.path.startswith("/reports/"))
-        if ep in ("login", "logout", "static", "health") or admin_ok:
+        if ep in ("login", "logout") + _ALWAYS_OPEN or admin_ok:
             if request.method == "POST" and ep not in ("login", "profile"):
                 abort(403)
             return None
@@ -271,13 +275,13 @@ def before_req():
         session.clear()
 
     user = session.get("user")
-    if user and request.endpoint not in ("static", "health"):
+    if user and request.endpoint not in _ALWAYS_OPEN:
         user = _refresh_session_user(user)
     gate = _subscription_gate()
     if gate is not None:
         return gate
     user = session.get("user")
-    if user and user.get("must_change_password") and request.endpoint not in ("profile", "logout", "static", "health"):
+    if user and user.get("must_change_password") and request.endpoint not in ("profile", "logout") + _ALWAYS_OPEN:
         if request.method == "GET":
             flash("Xavfsizlik uchun avval parolingizni almashtiring.", "error")
         return redirect(url_for("profile"))
@@ -1790,7 +1794,7 @@ def payments():
             method = "boshqa"
         pdate = finance.parse_date(pdate, date.today()).isoformat()
         if _day_closed(pdate, get_student_or_404(sid)["branch_id"]):
-            flash("Bu kunning kassasi yopilgan. To'lovni boshqa sana bilan kiriting.", "error")
+            flash("Bu kunning kassasi (yoki oyi) yopilgan. To'lovni boshqa sana bilan kiriting.", "error")
             return redirect(url_for("payments"))
         token = (request.form.get("form_token") or "").strip()[:40] or None
 
@@ -1893,6 +1897,9 @@ def charge_month():
         datetime.strptime(period_month, "%Y-%m")
     except ValueError:
         flash("Oy noto'g'ri formatda (YYYY-MM).", "error")
+        return redirect(request.referrer or url_for("payments"))
+    if analytics.month_closed(period_month):
+        flash(f"{period_month} oyi yopilgan, unga oylik hisoblab bo'lmaydi.", "error")
         return redirect(request.referrer or url_for("payments"))
     uid = session["user"]["id"]
     sbf_sql, sbf_params = branch_filter_sql("s")
@@ -2228,6 +2235,10 @@ def overdue_remind():
 @login_required(["admin", "manager", "accountant"])
 def expenses():
     if request.method == "POST":
+        xdate = request.form.get("expense_date") or date.today().isoformat()
+        if _day_closed(xdate, own_branch_id() or request.form.get("branch_id") or None):
+            flash("Bu kunning kassasi (yoki oyi) yopilgan. Boshqa sanani tanlang.", "error")
+            return redirect(url_for("expenses"))
         execute(
             "INSERT INTO expenses (branch_id, category, amount, expense_date, description, created_by) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -2235,7 +2246,7 @@ def expenses():
                 own_branch_id() or request.form.get("branch_id") or None,
                 request.form.get("category", "boshqa"),
                 float(request.form.get("amount") or 0),
-                request.form.get("expense_date") or date.today().isoformat(),
+                xdate,
                 request.form.get("description", "").strip(),
                 session["user"]["id"],
             ),
@@ -2259,7 +2270,7 @@ def expense_delete(xid):
     if not row:
         abort(404)
     if _day_closed(row["expense_date"], row["branch_id"]):
-        flash("Bu kunning kassasi yopilgan, xarajatni o'chirib bo'lmaydi.", "error")
+        flash("Bu kunning kassasi (yoki oyi) yopilgan, xarajatni o'chirib bo'lmaydi.", "error")
         return redirect(url_for("expenses"))
     execute("DELETE FROM expenses WHERE id = %s", (xid,))
     log_audit("delete", "expense", xid, f"{row['category']}: {row['amount']} ({row['expense_date']}) {row.get('description') or ''}")
@@ -2268,8 +2279,10 @@ def expense_delete(xid):
 
 
 def _day_closed(day, branch_id=None):
-    """Kassa yopilgan kunga yangi pul yozuvi kiritilmaydi va o'chirilmaydi."""
+    """Kassa yopilgan kunga yoki yopilgan oyga yangi pul yozuvi kiritilmaydi va o'chirilmaydi."""
     d = str(day)[:10]
+    if analytics.date_in_closed_month(d):
+        return True
     keys = [0] if not branch_id else [0, int(branch_id)]
     ph = ", ".join(["%s"] * len(keys))
     return bool(query(
@@ -2364,6 +2377,124 @@ def profit():
     return render_template(
         "profit.html", rep=rep, total_debt=debt["total"], teacher_accrued=teacher_accrued,
         accrual_month=month, monthly=monthly, branches=branches, branch_id=bid,
+    )
+
+
+# ==================== TELEFONGA O'RNATISH (PWA) ====================
+
+@app.route("/manifest.webmanifest")
+def pwa_manifest():
+    root = request.script_root or ""
+    name = _site_name()
+    data = {
+        "name": f"{name} — {config.PRODUCT_NAME}",
+        "short_name": name[:12],
+        "description": "O'quv markazi boshqaruvi: o'quvchilar, davomat, to'lovlar, hisobotlar",
+        "start_url": f"{root}/?src=app",
+        "scope": f"{root}/",
+        "id": f"{root}/",
+        "display": "standalone",
+        "background_color": "#f6f7fb",
+        "theme_color": "#1d4ed8",
+        "lang": "uz",
+        "icons": [
+            {"src": url_for("static", filename="pwa/icon-192.png"), "sizes": "192x192", "type": "image/png"},
+            {"src": url_for("static", filename="pwa/icon-512.png"), "sizes": "512x512", "type": "image/png"},
+            {"src": url_for("static", filename="pwa/maskable-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "To'lov qabul qilish", "url": f"{root}/payments"},
+            {"name": "Davomat", "url": f"{root}/attendance"},
+            {"name": "Qarzdorlar", "url": f"{root}/overdue"},
+        ],
+    }
+    resp = jsonify(data)
+    resp.headers["Content-Type"] = "application/manifest+json"
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@app.route("/sw.js")
+def pwa_sw():
+    """Service worker: faqat dizayn fayllarini saqlaydi. Shaxsiy sahifalar (o'quvchilar, pul) telefonda saqlanmaydi."""
+    root = request.script_root or ""
+    js = render_template("pwa/sw.js", root=root, static=url_for("static", filename=""), version="v1")
+    resp = app.response_class(js, mimetype="application/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = f"{root}/"
+    return resp
+
+
+@app.route("/offline")
+def pwa_offline():
+    return render_template("pwa/offline.html", name=_site_name())
+
+
+def _site_name():
+    try:
+        row = query("SELECT `value` FROM settings WHERE `key` = 'school_name'", one=True)
+        return (row and row["value"]) or config.SCHOOL_NAME
+    except Exception:
+        return config.SCHOOL_NAME
+
+
+@app.route("/finance/insights", methods=["GET", "POST"])
+@login_required(["admin", "accountant"])
+def finance_insights():
+    """Har bir guruh foydasi va kassadagi pul necha kunga yetishi."""
+    if request.method == "POST":
+        raw = (request.form.get("balance") or "").replace(" ", "").replace(",", "")
+        try:
+            amount = float(raw)
+        except ValueError:
+            flash("Summa noto'g'ri.", "error")
+            return redirect(url_for("finance_insights"))
+        day = finance.parse_date(request.form.get("date"), date.today())
+        analytics.set_opening_balance(amount, day)
+        log_audit("update", "settings", None, f"Kassa qoldig'i {day}: {amount:,.0f}")
+        flash("Hozirgi pul qoldig'i saqlandi.", "success")
+        return redirect(url_for("finance_insights"))
+    month = finance.parse_month(request.args.get("month"))
+    bid = request.args.get("branch_id", type=int) or None
+    gp = analytics.group_profit(month, bid)
+    branches = query("SELECT id, name FROM branches WHERE is_active = 1 ORDER BY id")
+    return render_template("finance_insights.html", gp=gp, rw=analytics.cash_runway(), month=month,
+                           branches=branches, branch_id=bid, today=date.today().isoformat())
+
+
+@app.route("/month-close", methods=["GET", "POST"])
+@login_required(["admin", "accountant"])
+def month_close():
+    """Oyni yopish: hisobot saqlanadi, yopilgan oyga to'lov/xarajat/oylik kiritib bo'lmaydi."""
+    today = date.today()
+    prev = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    month = finance.parse_month(request.values.get("month"), prev)
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "reopen":
+            if session["user"]["role"] != "admin":
+                abort(403)
+            reason = (request.form.get("reason") or "").strip()
+            if len(reason) < 5:
+                flash("Qayta ochish sababini yozing.", "error")
+                return redirect(url_for("month_close", month=month))
+            analytics.reopen_month(month)
+            log_audit("month_reopen", "month_closings", None, f"{month}: {reason}")
+            flash(f"{month} oyi qayta ochildi.", "success")
+        else:
+            try:
+                analytics.close_month(month, session["user"]["id"], today)
+            except ValueError as e:
+                flash(str(e), "error")
+                return redirect(url_for("month_close", month=month))
+            log_audit("month_close", "month_closings", None, month)
+            flash(f"{month} oyi yopildi. Endi bu oyga pul yozuvlari kiritilmaydi.", "success")
+        return redirect(url_for("month_close", month=month))
+    closed = analytics.month_closed(month)
+    return render_template(
+        "month_close.html", month=month, closed=closed, closings=analytics.closings(),
+        checks=[] if closed else analytics.month_checklist(month, today),
+        preview=None if closed else analytics.month_snapshot(month),
     )
 
 
@@ -2506,7 +2637,7 @@ def teacher_payout(tid):
         return redirect(url_for("teacher_view", tid=tid))
     pdate = finance.parse_date(request.form.get("payout_date"), date.today())
     if _day_closed(pdate):
-        flash("Bu kunning kassasi yopilgan. Boshqa sanani tanlang.", "error")
+        flash("Bu kunning kassasi (yoki oyi) yopilgan. Boshqa sanani tanlang.", "error")
         return redirect(url_for("teacher_view", tid=tid))
     month = finance.parse_month(request.form.get("period_month"))
     kind = "advance" if request.form.get("kind") == "advance" else "salary"

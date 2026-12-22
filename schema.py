@@ -417,6 +417,14 @@ CREATE TABLE IF NOT EXISTS debt_actions (
     INDEX idx_debt_actions_student (student_id, id),
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS month_closings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    period_month VARCHAR(7) NOT NULL,
+    snapshot TEXT,
+    closed_by INT NULL,
+    closed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_month_close (period_month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS product_requests (
     id INT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(150) NOT NULL,
@@ -808,6 +816,13 @@ CREATE TABLE IF NOT EXISTS debt_actions (
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_debt_actions_student ON debt_actions (student_id, id);
+CREATE TABLE IF NOT EXISTS month_closings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    period_month TEXT NOT NULL UNIQUE,
+    snapshot TEXT,
+    closed_by INTEGER NULL,
+    closed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS product_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     full_name TEXT NOT NULL,
