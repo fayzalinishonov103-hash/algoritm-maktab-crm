@@ -28,7 +28,9 @@ import ledger
 import backup as backup_mod
 import db as db_module
 import debts
+import evening
 import parent_bot
+import risk
 import subscription
 import tenants
 from db import execute, health_check, init_db, is_sqlite, query, transaction
@@ -141,8 +143,7 @@ def _start_background():
         return
     _BG_STARTED = True
     if not config.MULTI_TENANT:
-        backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg),
-                                   extra=lambda: _notify(parent_bot.periodic))
+        backup_mod.start_scheduler(notify=lambda msg: send_telegram_message(msg), extra=_center_periodic)
         if os.getenv("TELEGRAM_POLLING") == "1":
             parent_bot.start_polling()
         return
@@ -163,7 +164,13 @@ def _all_tenants_periodic():
     for t in tenants.all_tenants():
         if t["status"] == "active":
             with db_module.use_target(tenants.tenant_target(t["slug"])):
-                _notify(parent_bot.periodic)
+                _center_periodic()
+
+
+def _center_periodic():
+    """Har daqiqada joriy markaz uchun: ota-ona xabarlari va kechki hisobot."""
+    _notify(parent_bot.periodic)
+    _notify(evening.maybe_send, send_telegram_message)
 
 
 def _tenant_notify(slug, text):
@@ -812,6 +819,8 @@ def dashboard():
 
     return render_template(
         "dashboard.html",
+        risk_high=sum(1 for r in risk.compute(list(query(f"SELECT * FROM students WHERE status = 'active' {bf_sql}", bf_params)))
+                      if r["level"] == "yuqori"),
         students_count=students_count,
         groups_count=groups_count,
         teachers_count=teachers_count,
@@ -3702,6 +3711,53 @@ def product_page():
         year=date.today().year, form_action=request.script_root + request.path,
         login_url=url_for("landing") if g.get("platform_mode") else url_for("login"),
     )
+
+
+@app.route("/risk")
+@login_required(["admin", "manager", "receptionist", "teacher"])
+def risk_page():
+    """Ketish xavfi bor o'quvchilar (sabablari bilan). Ustoz faqat o'z guruhlaridagilarni ko'radi."""
+    user = session["user"]
+    if user["role"] == "teacher":
+        students = query(
+            "SELECT DISTINCT s.* FROM students s JOIN enrollments e ON e.student_id = s.id "
+            "JOIN study_groups g ON g.id = e.group_id WHERE s.status = 'active' AND e.status IN ('active', 'paused') "
+            "AND g.teacher_id = %s", (user.get("teacher_id") or 0,))
+    else:
+        bf_sql, bf_params = branch_filter_sql()
+        students = query("SELECT * FROM students WHERE status = 'active' " + bf_sql, bf_params)
+    rows = risk.compute(list(students))
+    if user["role"] == "teacher":
+        # Ustozga moliyaviy sabablar ko'rsatilmaydi
+        rows = [{**r, "reasons": [x for x in r["reasons"] if "qarz" not in x]} for r in rows]
+        rows = [r for r in rows if r["reasons"]]
+    level = request.args.get("daraja")
+    shown = [r for r in rows if r["level"] == level] if level in ("yuqori", "o'rta") else rows
+    return render_template("risk.html", rows=shown, total=len(rows), level=level,
+                           high=sum(1 for r in rows if r["level"] == "yuqori"))
+
+
+@app.route("/reports/evening", methods=["GET", "POST"])
+@login_required(["admin"])
+def evening_report():
+    """Kechki hisobot: ko'rish, vaqtini sozlash va hozir yuborish."""
+    if request.method == "POST":
+        if request.form.get("action") == "send":
+            text, _ = evening.build()
+            ok, msg = send_telegram_message(text)
+            flash(msg if ok else f"Telegram yuborilmadi: {msg}", "success" if ok else "error")
+        else:
+            hour = request.form.get("evening_hour", "22")
+            for key, val in (("evening_enabled", "1" if request.form.get("evening_enabled") == "1" else "0"),
+                             ("evening_hour", hour if hour.isdigit() and 0 <= int(hour) <= 23 else "22")):
+                execute("INSERT INTO settings (`key`, `value`) VALUES (%s, %s) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",
+                        (key, val))
+            flash("Saqlandi.", "success")
+        return redirect(url_for("evening_report"))
+    text, _ = evening.build()
+    st = {r["key"]: r["value"] for r in query("SELECT `key`, `value` FROM settings WHERE `key` IN ('evening_enabled', 'evening_hour')")}
+    return render_template("evening.html", text=text, enabled=st.get("evening_enabled", "1") == "1",
+                           hour=st.get("evening_hour", str(evening.DEFAULT_HOUR)))
 
 
 @app.route("/product-requests")

@@ -30,6 +30,7 @@
         <div class="msec">O'qituvchi kabineti</div>
         <a class="{{ 'on' if ep in ['my_groups', 'group_view', 'attendance', 'grades_page'] }}" href="{{ url_for('my_groups') }}">📚 Mening guruhlarim</a>
         <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}">📅 Dars jadvali</a>
+        <a class="{{ 'on' if ep == 'risk_page' }}" href="{{ url_for('risk_page') }}">⚠️ Ketish xavfi</a>
       {% else %}
         <div class="msec">Asosiy</div>
         <a class="{{ 'on' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}"><span class="nav-ico">⚡</span>Bosh sahifa</a>
@@ -43,6 +44,7 @@
         <a class="{{ 'on' if ep.startswith('teacher') or ep.startswith('course') }}" href="{{ url_for('teachers') }}"><span class="nav-ico">✨</span>Ustozlar va Kurslar</a>
         <a class="{{ 'on' if ep.startswith('lead') }}" href="{{ url_for('leads') }}"><span class="nav-ico">🎯</span>Lidlar (CRM)</a>
         <a class="{{ 'on' if ep == 'tasks_page' }}" href="{{ url_for('tasks_page') }}"><span class="nav-ico">📌</span>Vazifalar</a>
+        {% if role in ['admin', 'manager', 'receptionist'] %}<a class="{{ 'on' if ep == 'risk_page' }}" href="{{ url_for('risk_page') }}"><span class="nav-ico">⚠️</span>Ketish xavfi</a>{% endif %}
         <a class="{{ 'on' if ep == 'reports' }}" href="{{ url_for('reports') }}"><span class="nav-ico">📊</span>Hisobotlar</a>
         <a class="{{ 'on' if ep == 'assistant_page' }}" href="{{ url_for('assistant_page') }}"><span class="nav-ico">🤖</span>AI Yordamchi</a>
 

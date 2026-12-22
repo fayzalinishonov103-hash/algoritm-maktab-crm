@@ -17,6 +17,7 @@
     <a class="hero-act-btn" href="{{ url_for('attendance_center') }}">✅ Davomat</a>
     <a class="hero-act-btn" href="{{ url_for('schedule_page') }}">🗓️ Soatbay jadval</a>
     <a class="hero-act-btn" href="{{ url_for('leads') }}">🎯 Lidlar</a>
+    <a class="hero-act-btn" href="{{ url_for('risk_page', daraja='yuqori') }}">⚠️ Ketish xavfi{% if risk_high %} ({{ risk_high }}){% endif %}</a>
   </div>
 </div>
 
