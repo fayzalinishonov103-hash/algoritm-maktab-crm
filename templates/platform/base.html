@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" href="{{ url_for('static', filename='brand/favicon.svg') }}" type="image/svg+xml">
+<link rel="icon" href="{{ url_for('static', filename='brand/favicon.ico') }}" sizes="any">
 <title>{% block title %}Boshqaruv paneli{% endblock %} · {{ product }}</title>
 <style>
   :root { --bg:#f5f6fa; --card:#fff; --text:#1d2433; --muted:#6b7385; --line:#e3e6ee; --accent:#2f5bea;
@@ -41,7 +43,7 @@
 <body>
 {% if session.get('owner') %}
 <header>
-  <strong>{{ product }} · Boshqaruv paneli</strong>
+  <strong style="display:inline-flex;align-items:center;gap:8px;"><img src="{{ url_for('static', filename='brand/belgi-toq-fon.svg') }}" alt="" width="22" height="22">{{ product }} · Boshqaruv paneli</strong>
   <a href="{{ url_for('platform.index') }}">Markazlar</a>
   <a href="{{ url_for('platform.tenant_new') }}">Yangi markaz</a>
   <a href="{{ url_for('platform.plans') }}">Tariflar</a>

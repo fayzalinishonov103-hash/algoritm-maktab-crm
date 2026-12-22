@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="{{ url_for('static', filename='brand/favicon.svg') }}" type="image/svg+xml">
+<link rel="icon" href="{{ url_for('static', filename='brand/favicon.ico') }}" sizes="any">
 <title>{{ product }} — o'quv markazi va xususiy maktab uchun hisob tizimi</title>
 <meta name="description" content="O'quv markazi uchun CRM: har bir so'mning izohi, kunlar bo'yicha oylik hisob, ustoz maoshi, kassa, ota-onalar Telegram boti, qarzdorlar bilan ishlash. 14 kun bepul.">
 <style>
@@ -15,7 +17,7 @@
   nav { position:sticky; top:0; z-index:10; background:rgba(255,255,255,.92); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
   nav .wrap { display:flex; align-items:center; gap:24px; height:64px; }
   .logo { white-space:nowrap; display:flex; align-items:center; gap:10px; font-weight:800; font-size:18px; color:var(--ink); text-decoration:none; }
-  .logo i { width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff; display:grid; place-items:center; font-style:normal; }
+  .logo img { width:30px; height:30px; display:block; }
   nav .links { display:flex; gap:20px; margin-left:auto; } nav .links a { color:var(--muted); text-decoration:none; font-size:15px; } nav .links a:hover { color:var(--ink); }
   .btn { display:inline-block; padding:12px 20px; border-radius:12px; background:var(--brand); color:#fff; text-decoration:none; font-weight:600; border:0; font:inherit; font-weight:600; cursor:pointer; }
   .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
@@ -70,7 +72,7 @@
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="logo" href="#"><i>{{ product[:1] }}</i>{{ product }}</a>
+  <a class="logo" href="#"><img src="{{ url_for('static', filename='brand/belgi.svg') }}" alt="">{{ product }}</a>
   <div class="links"><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#hisob">Hisob daftari</a><a href="#narxlar">Narxlar</a><a href="#savollar">Savollar</a></div>
   {% if login_url %}<a class="btn ghost sm" href="{{ login_url }}">Kirish</a>{% endif %}
   <a class="btn sm" href="#ariza">Bepul sinash</a>

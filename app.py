@@ -2394,8 +2394,8 @@ def pwa_manifest():
         "scope": f"{root}/",
         "id": f"{root}/",
         "display": "standalone",
-        "background_color": "#f6f7fb",
-        "theme_color": "#1d4ed8",
+        "background_color": "#F1F4FA",
+        "theme_color": "#1D4ED8",
         "lang": "uz",
         "icons": [
             {"src": url_for("static", filename="pwa/icon-192.png"), "sizes": "192x192", "type": "image/png"},
