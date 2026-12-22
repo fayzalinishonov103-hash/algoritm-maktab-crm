@@ -1,6 +1,8 @@
+import hashlib
 import io
 import os
 import secrets
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -8,6 +10,7 @@ from functools import wraps
 
 import qrcode
 import qrcode.image.svg
+import pymysql
 from flask import (
     Flask, abort, flash, jsonify, redirect, render_template,
     request, send_file, session, url_for
@@ -17,7 +20,8 @@ from openpyxl.styles import Font, PatternFill
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import config
-from db import backup_db, execute, health_check, init_db, query, transaction
+import db as db_module
+from db import backup_db, execute, health_check, init_db, is_sqlite, query, transaction
 from schema import seed_initial_data, migrate_schema
 from agents.ai_agent import analyze_lead, answer_school_question, generate_daily_summary, send_telegram_message
 
@@ -35,6 +39,8 @@ os.makedirs(os.path.join(os.path.dirname(__file__), "backups"), exist_ok=True)
 os.makedirs(os.path.join(os.path.dirname(__file__), "logs"), exist_ok=True)
 
 _DB_READY = False
+# Guruhdagi o'quvchi holatlari (faqat shular qabul qilinadi)
+ENROLLMENT_STATUSES = ("active", "paused", "completed", "dropped")
 
 
 def ensure_ready():
@@ -46,8 +52,14 @@ def ensure_ready():
         migrate_schema()
         seed_initial_data()
         _DB_READY = True
+        if os.getenv("RENDER") and is_sqlite() and not config.SQLITE_PATH.startswith("/var/data"):
+            print(
+                "[OGOHLANTIRISH] SQLite vaqtinchalik diskda: qayta deploy yoki restartda barcha "
+                "ma'lumotlar o'chadi. render.yaml dagi izohga qarang.",
+                flush=True,
+            )
     except Exception as e:
-        print(f"[DB INIT WARNING] {e}")
+        print(f"[DB INIT XATOSI] {e}", flush=True)
 
 
 @app.before_request
@@ -58,6 +70,54 @@ def before_req():
         req_token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
         if not token or req_token != token:
             abort(403, "CSRF token noto'g'ri yoki muddati tugagan.")
+
+    user = session.get("user")
+    if user and request.endpoint not in ("static", "health"):
+        user = _refresh_session_user(user)
+    if user and user.get("must_change_password") and request.endpoint not in ("profile", "logout", "static", "health"):
+        if request.method == "GET":
+            flash("Xavfsizlik uchun avval parolingizni almashtiring.", "error")
+        return redirect(url_for("profile"))
+
+
+def _pw_fingerprint(password_hash):
+    """Parol xeshidan qisqa iz: parol almashsa, eski sessiyalar yaroqsiz bo'ladi."""
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:16]
+
+
+def _refresh_session_user(user):
+    """Har so'rovda foydalanuvchini bazadan qayta tekshiradi. Bloklangan, o'chirilgan yoki
+    paroli boshqa joyda almashtirilgan hisobning sessiyasi darhol tugaydi; rol va filial
+    o'zgarishlari ham qayta kirishsiz kuchga kiradi."""
+    row = query(
+        "SELECT id, username, full_name, role, branch_id, teacher_id, is_active, password_hash, must_change_password "
+        "FROM users WHERE id = %s",
+        (user.get("id"),),
+        one=True,
+    )
+    if not row or not row["is_active"] or _pw_fingerprint(row["password_hash"]) != user.get("pw"):
+        session.clear()
+        if request.method == "GET":
+            flash("Sessiya tugadi. Qaytadan kiring.", "error")
+        return None
+    fresh = _session_user(row)
+    if fresh != user:
+        session["user"] = fresh
+        session.modified = True
+    return fresh
+
+
+def _session_user(row):
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "full_name": row["full_name"],
+        "role": row["role"],
+        "branch_id": row["branch_id"],
+        "teacher_id": row["teacher_id"],
+        "must_change_password": bool(row.get("must_change_password")),
+        "pw": _pw_fingerprint(row["password_hash"]),
+    }
 
 
 @app.after_request
@@ -96,6 +156,18 @@ def _safe_xlsx_cell(val):
     if isinstance(val, str) and val.startswith(("=", "+", "-", "@", "\t", "\r")):
         return "'" + val
     return val
+
+
+def _as_datetime(val):
+    """SQLite datetime'ni matn ko'rinishida qaytaradi, MySQL esa datetime obyekt sifatida."""
+    if val is None or val == "":
+        return None
+    if isinstance(val, datetime):
+        return val
+    try:
+        return datetime.fromisoformat(str(val).strip())
+    except ValueError:
+        return None
 
 
 def get_csrf_token():
@@ -152,6 +224,8 @@ def inject_globals():
         "role_label": config.ROLE_NAMES,
         "notif_count": notif_count,
         "csrf_token": get_csrf_token,
+        "demo_passwords": config.SEED_DEMO_PASSWORDS,
+        "db_fallback_warning": bool(db_module.DB_FALLBACK_REASON) and (session.get("user") or {}).get("role") == "admin",
         "today_str": date.today().isoformat(),
     }
 
@@ -192,6 +266,41 @@ def branch_filter_sql(alias=""):
     return "", []
 
 
+def own_branch_id():
+    """Faqat o'z filialini ko'radigan rol uchun filial ID; aks holda None (cheklovsiz)."""
+    user = session.get("user") or {}
+    if config.ROLE_BRANCH_ACCESS.get(user.get("role")) == "own" and user.get("branch_id"):
+        return user["branch_id"]
+    return None
+
+
+def student_branch_sql(col="student_id"):
+    """students jadvaliga bog'langan ustun bo'yicha filial filtri (payments, attendance ...)."""
+    bid = own_branch_id()
+    if bid:
+        return f" AND {col} IN (SELECT id FROM students WHERE branch_id = %s) ", [bid]
+    return "", []
+
+
+def _check_branch(branch_id):
+    bid = own_branch_id()
+    if bid and branch_id != bid:
+        abort(403, "Bu ma'lumot boshqa filialga tegishli.")
+
+
+def get_student_or_404(sid):
+    student = query("SELECT * FROM students WHERE id = %s", (sid,), one=True)
+    if not student:
+        abort(404)
+    _check_branch(student["branch_id"])
+    return student
+
+
+def form_branch_id():
+    """Formadan kelgan filial; o'z filiali bilan cheklangan rollar uchun doim o'z filiali."""
+    return own_branch_id() or request.form.get("branch_id") or session["user"].get("branch_id") or None
+
+
 # ==================== AUTH ====================
 
 @app.route("/login", methods=["GET", "POST"])
@@ -212,24 +321,19 @@ def login():
             flash("Login yoki parol noto'g'ri.", "error")
             return render_template("login.html")
 
-        if user.get("locked_until") and user["locked_until"] > datetime.now():
+        locked_until = _as_datetime(user.get("locked_until"))
+        if locked_until and locked_until > datetime.now():
             flash("Hisob vaqtincha bloklangan. Keyinroq urinib ko'ring.", "error")
             return render_template("login.html"), 429
 
         if check_password_hash(user["password_hash"], password):
             _clear_rate_limit("login_ip", ip)
             execute("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = %s", (user["id"],))
-            session.permanent = True
-            session["user"] = {
-                "id": user["id"],
-                "username": user["username"],
-                "full_name": user["full_name"],
-                "role": user["role"],
-                "branch_id": user["branch_id"],
-                "teacher_id": user["teacher_id"],
-            }
-            log_audit("login", "user", user["id"], f"{username} tizimga kirdi")
             next_url = request.args.get("next")
+            session.clear()  # kirishdan oldingi sessiya ma'lumotlari (session fixation) qolmasin
+            session.permanent = True
+            session["user"] = _session_user(user)
+            log_audit("login", "user", user["id"], f"{username} tizimga kirdi")
             if next_url and next_url.startswith("/") and not next_url.startswith(("//", "/\\")):
                 return redirect(next_url)
             if user["role"] == "teacher":
@@ -237,9 +341,11 @@ def login():
             return redirect(url_for("dashboard"))
         else:
             _is_rate_limited("login_ip", ip, limit=10, window_sec=config.LOGIN_LOCKOUT_MINUTES * 60, record=True)
-            attempts = (user.get("failed_attempts") or 0) + 1
+            # Qulf muddati tugagan bo'lsa, hisoblagich noldan boshlanadi
+            prev_attempts = 0 if locked_until else (user.get("failed_attempts") or 0)
+            attempts = prev_attempts + 1
             if attempts >= config.MAX_LOGIN_ATTEMPTS:
-                until = datetime.now() + timedelta(minutes=config.LOGIN_LOCKOUT_MINUTES)
+                until = (datetime.now() + timedelta(minutes=config.LOGIN_LOCKOUT_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
                 execute("UPDATE users SET failed_attempts = %s, locked_until = %s WHERE id = %s", (attempts, until, user["id"]))
                 flash(f"Ko'p xato urinish. {config.LOGIN_LOCKOUT_MINUTES} daqiqaga bloklandi.", "error")
             else:
@@ -269,11 +375,29 @@ def profile():
             execute("UPDATE users SET full_name = %s, phone = %s WHERE id = %s", (full_name, phone, uid))
             session["user"]["full_name"] = full_name
             session.modified = True
+        must_change = session["user"].get("must_change_password")
+        if must_change and not new_pass:
+            flash("Yangi parolni kiriting.", "error")
+            return redirect(url_for("profile"))
         if new_pass:
-            if len(new_pass) < 6:
-                flash("Parol kamida 6 ta belgidan iborat bo'lishi kerak.", "error")
+            if len(new_pass) < 8:
+                flash("Parol kamida 8 ta belgidan iborat bo'lishi kerak.", "error")
                 return redirect(url_for("profile"))
-            execute("UPDATE users SET password_hash = %s WHERE id = %s", (generate_password_hash(new_pass), uid))
+            if not check_password_hash(user["password_hash"], request.form.get("current_password", "")):
+                flash("Joriy parol noto'g'ri.", "error")
+                return redirect(url_for("profile"))
+            if check_password_hash(user["password_hash"], new_pass):
+                flash("Yangi parol eskisidan farq qilishi kerak.", "error")
+                return redirect(url_for("profile"))
+            new_hash = generate_password_hash(new_pass)
+            execute(
+                "UPDATE users SET password_hash = %s, must_change_password = 0 WHERE id = %s",
+                (new_hash, uid),
+            )
+            session["user"]["must_change_password"] = False
+            session["user"]["pw"] = _pw_fingerprint(new_hash)  # shu sessiya qoladi, boshqalari tugaydi
+            session.modified = True
+            log_audit("password_change", "user", uid, "Parol almashtirildi")
         flash("Profil yangilandi.", "success")
         return redirect(url_for("profile"))
     return render_template("profile.html", user=user)
@@ -288,6 +412,10 @@ def dashboard():
         return redirect(url_for("my_groups"))
 
     bf_sql, bf_params = branch_filter_sql()
+    sbf_sql, sbf_params = branch_filter_sql("s")
+    gbf_sql, gbf_params = branch_filter_sql("g")
+    pay_sql, pay_params = student_branch_sql("student_id")
+    ppay_sql, ppay_params = student_branch_sql("p.student_id")
     students_count = query(f"SELECT COUNT(*) AS c FROM students WHERE status = 'active' {bf_sql}", bf_params, one=True)["c"]
     groups_count = query(f"SELECT COUNT(*) AS c FROM study_groups WHERE status = 'active' {bf_sql}", bf_params, one=True)["c"]
     teachers_count = query("SELECT COUNT(*) AS c FROM teachers WHERE is_active = 1", one=True)["c"]
@@ -295,12 +423,14 @@ def dashboard():
 
     today_income = query(
         "SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END), 0) AS s "
-        "FROM payments WHERE payment_date = CURDATE()",
+        "FROM payments WHERE payment_date = CURDATE()" + pay_sql,
+        pay_params,
         one=True,
     )["s"]
     month_income = query(
         "SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END), 0) AS s "
-        "FROM payments WHERE YEAR(payment_date)=YEAR(CURDATE()) AND MONTH(payment_date)=MONTH(CURDATE())",
+        "FROM payments WHERE YEAR(payment_date)=YEAR(CURDATE()) AND MONTH(payment_date)=MONTH(CURDATE())" + pay_sql,
+        pay_params,
         one=True,
     )["s"]
     debtors_row = query(
@@ -312,8 +442,9 @@ def dashboard():
     recent_payments = query(
         "SELECT p.*, s.full_name AS student_name, g.name AS group_name "
         "FROM payments p JOIN students s ON s.id = p.student_id "
-        "LEFT JOIN study_groups g ON g.id = p.group_id "
-        "ORDER BY p.id DESC LIMIT 8"
+        "LEFT JOIN study_groups g ON g.id = p.group_id WHERE 1=1 " + ppay_sql +
+        "ORDER BY p.id DESC LIMIT 8",
+        ppay_params,
     )
     debtors = query(
         f"SELECT id, full_name, phone, balance FROM students WHERE balance < 0 AND status='active' {bf_sql} ORDER BY balance ASC LIMIT 6",
@@ -327,8 +458,8 @@ def dashboard():
         "JOIN courses c ON c.id = g.course_id "
         "LEFT JOIN teachers t ON t.id = g.teacher_id "
         "LEFT JOIN rooms r ON r.id = sc.room_id "
-        "WHERE sc.day_of_week = %s AND g.status = 'active' ORDER BY sc.start_time",
-        (dow,),
+        "WHERE sc.day_of_week = %s AND g.status = 'active' " + gbf_sql + "ORDER BY sc.start_time",
+        [dow] + gbf_params,
     )
 
     stats_summary = {
@@ -341,12 +472,14 @@ def dashboard():
     expected_monthly = float(query(
         "SELECT COALESCE(SUM(e.monthly_fee * (1 - e.discount_percent / 100)), 0) AS s "
         "FROM enrollments e JOIN students s ON s.id = e.student_id "
-        "WHERE e.status = 'active' AND s.status = 'active'",
+        "WHERE e.status = 'active' AND s.status = 'active' " + sbf_sql,
+        sbf_params,
         one=True,
     )["s"])
     month_expenses = float(query(
         "SELECT COALESCE(SUM(amount), 0) AS s FROM expenses "
-        "WHERE YEAR(expense_date)=YEAR(CURDATE()) AND MONTH(expense_date)=MONTH(CURDATE())",
+        "WHERE YEAR(expense_date)=YEAR(CURDATE()) AND MONTH(expense_date)=MONTH(CURDATE())" + bf_sql,
+        bf_params,
         one=True,
     )["s"])
     collection_pct = round((float(month_income or 0) / expected_monthly * 100), 1) if expected_monthly > 0 else 0
@@ -356,11 +489,13 @@ def dashboard():
     inc_rows = query(
         "SELECT DATE_FORMAT(payment_date, '%%Y-%%m') AS ym, "
         "SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END) AS total "
-        "FROM payments GROUP BY ym ORDER BY ym DESC LIMIT 6"
+        "FROM payments WHERE 1=1 " + pay_sql + "GROUP BY ym ORDER BY ym DESC LIMIT 6",
+        pay_params,
     )
     exp_rows = query(
         "SELECT DATE_FORMAT(expense_date, '%%Y-%%m') AS ym, SUM(amount) AS total "
-        "FROM expenses GROUP BY ym ORDER BY ym DESC LIMIT 6"
+        "FROM expenses WHERE 1=1 " + bf_sql + "GROUP BY ym ORDER BY ym DESC LIMIT 6",
+        bf_params,
     )
     inc_map = {r["ym"]: float(r["total"] or 0) for r in inc_rows}
     exp_map = {r["ym"]: float(r["total"] or 0) for r in exp_rows}
@@ -382,7 +517,8 @@ def dashboard():
     # Payment methods donut chart
     pm_rows = query(
         "SELECT method, SUM(CASE WHEN is_refund=0 THEN amount ELSE 0 END) AS total "
-        "FROM payments GROUP BY method HAVING total > 0 ORDER BY total DESC"
+        "FROM payments WHERE 1=1 " + pay_sql + "GROUP BY method HAVING total > 0 ORDER BY total DESC",
+        pay_params,
     )
     pm_total = sum(float(r["total"] or 0) for r in pm_rows) or 1.0
     pm_colors = ["#5b4bff", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6"]
@@ -458,14 +594,18 @@ def students():
 @login_required(["admin", "manager", "receptionist"])
 def student_add():
     branches = query("SELECT * FROM branches WHERE is_active = 1")
-    groups = query("SELECT g.*, c.monthly_fee FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.status = 'active'")
+    gb_sql, gb_params = branch_filter_sql("g")
+    groups = query(
+        "SELECT g.*, c.monthly_fee FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.status = 'active'" + gb_sql,
+        gb_params,
+    )
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
         phone = request.form.get("phone", "").strip()
         if not full_name or not phone:
             flash("Ism-familiya va telefon raqami majburiy.", "error")
             return render_template("student_form.html", student=None, branches=branches, groups=groups)
-        branch_id = request.form.get("branch_id") or session["user"].get("branch_id") or None
+        branch_id = form_branch_id()
         sid = execute(
             "INSERT INTO students (full_name, phone, parent_name, parent_phone, birth_date, address, branch_id, meal_fee, transport_fee, family_discount_pct, notes) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -485,6 +625,7 @@ def student_add():
         )
         group_id = request.form.get("group_id")
         if group_id:
+            get_group_or_404(int(group_id))
             grp = query(
                 "SELECT c.monthly_fee FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.id = %s",
                 (group_id,),
@@ -504,6 +645,7 @@ def student_add():
 @app.route("/students/<int:sid>")
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def student_view(sid):
+    get_student_or_404(sid)
     student = query(
         "SELECT s.*, b.name AS branch_name FROM students s LEFT JOIN branches b ON b.id = s.branch_id WHERE s.id = %s",
         (sid,),
@@ -535,7 +677,8 @@ def student_view(sid):
         "WHERE gr.student_id = %s ORDER BY gr.grade_date DESC LIMIT 20",
         (sid,),
     )
-    all_groups = query("SELECT id, name FROM study_groups WHERE status = 'active'")
+    gb_sql, gb_params = branch_filter_sql()
+    all_groups = query("SELECT id, name FROM study_groups WHERE status = 'active'" + gb_sql, gb_params)
     installments = query("SELECT * FROM installments WHERE student_id = %s ORDER BY due_date ASC", (sid,))
     return render_template(
         "student_view.html",
@@ -552,6 +695,7 @@ def student_view(sid):
 @app.route("/students/<int:sid>/installments/add", methods=["POST"])
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def installment_add(sid):
+    get_student_or_404(sid)
     title = request.form.get("title", "Bo'lib to'lash").strip()
     due_date = request.form.get("due_date") or date.today().isoformat()
     amount = float(request.form.get("amount") or 0)
@@ -569,10 +713,18 @@ def installment_add(sid):
 @login_required(["admin", "manager", "accountant", "receptionist"])
 def installment_pay(iid):
     inst = query("SELECT * FROM installments WHERE id = %s", (iid,), one=True)
-    if not inst or inst["status"] == "paid":
-        return redirect(request.referrer or url_for("students"))
+    if not inst:
+        abort(404)
+    get_student_or_404(inst["student_id"])
 
     def _pay(cur):
+        # Holat tranzaksiya ichida tekshiriladi: ikki marta bosish ikki to'lov yaratmaydi
+        cur.execute(
+            "UPDATE installments SET paid_amount = amount, status = 'paid' WHERE id = %s AND status != 'paid'",
+            (iid,),
+        )
+        if cur.rowcount != 1:
+            return False
         rem = float(inst["amount"]) - float(inst["paid_amount"] or 0)
         receipt_no = f"ALG-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(2).upper()}"
         cur.execute(
@@ -581,19 +733,19 @@ def installment_pay(iid):
             (inst["student_id"], rem, receipt_no, f"Grafik to'lovi: {inst['title']}", session["user"]["id"]),
         )
         cur.execute("UPDATE students SET balance = balance + %s WHERE id = %s", (rem, inst["student_id"]))
-        cur.execute("UPDATE installments SET paid_amount = amount, status = 'paid' WHERE id = %s", (iid,))
+        return True
 
-    transaction(_pay)
-    flash("Grafik bo'yicha to'lov qabul qilindi!", "success")
+    if transaction(_pay):
+        flash("Grafik bo'yicha to'lov qabul qilindi!", "success")
+    else:
+        flash("Bu grafik allaqachon to'langan.", "error")
     return redirect(url_for("student_view", sid=inst["student_id"]))
 
 
 @app.route("/students/<int:sid>/edit", methods=["GET", "POST"])
 @login_required(["admin", "manager", "receptionist"])
 def student_edit(sid):
-    student = query("SELECT * FROM students WHERE id = %s", (sid,), one=True)
-    if not student:
-        abort(404)
+    student = get_student_or_404(sid)
     branches = query("SELECT * FROM branches WHERE is_active = 1")
     if request.method == "POST":
         execute(
@@ -606,7 +758,7 @@ def student_edit(sid):
                 request.form.get("parent_phone", "").strip(),
                 request.form.get("birth_date") or None,
                 request.form.get("address", "").strip(),
-                request.form.get("branch_id") or None,
+                own_branch_id() or request.form.get("branch_id") or None,
                 float(request.form.get("meal_fee") or 0),
                 float(request.form.get("transport_fee") or 0),
                 float(request.form.get("family_discount_pct") or 0),
@@ -624,6 +776,7 @@ def student_edit(sid):
 @app.route("/students/<int:sid>/delete", methods=["POST"])
 @login_required(["admin", "manager"])
 def student_delete(sid):
+    get_student_or_404(sid)
     execute("DELETE FROM students WHERE id = %s", (sid,))
     log_audit("delete", "student", sid, "O'quvchi o'chirildi")
     flash("O'quvchi o'chirildi.", "success")
@@ -658,7 +811,7 @@ def students_import():
                     continue
             execute(
                 "INSERT INTO students (full_name, phone, parent_name, parent_phone, branch_id) VALUES (%s, %s, %s, %s, %s)",
-                (name, phone, pname, pphone, config.IMPORT_DEFAULT_BRANCH),
+                (name, phone, pname, pphone, own_branch_id() or config.IMPORT_DEFAULT_BRANCH),
             )
             added += 1
         flash(f"Import yakunlandi: {added} ta qo'shildi, {skipped} ta o'tkazib yuborildi.", "success")
@@ -731,7 +884,7 @@ def group_add():
                 request.form.get("name", "").strip(),
                 request.form.get("course_id"),
                 request.form.get("teacher_id") or None,
-                request.form.get("branch_id") or None,
+                own_branch_id() or request.form.get("branch_id") or None,
                 request.form.get("room_id") or None,
                 request.form.get("schedule_days", "Du-Chor-Ju"),
                 request.form.get("schedule_time", "14:00 - 16:00"),
@@ -749,6 +902,15 @@ def _check_group_access(group):
     user = session.get("user") or {}
     if user.get("role") == "teacher" and group.get("teacher_id") != user.get("teacher_id"):
         abort(403, "Siz faqat o'zingizga biriktirilgan guruhlarni ko'rishingiz mumkin.")
+    _check_branch(group.get("branch_id"))
+
+
+def get_group_or_404(gid):
+    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
+    if not group:
+        abort(404)
+    _check_group_access(group)
+    return group
 
 
 @app.route("/groups/<int:gid>")
@@ -769,6 +931,7 @@ def group_view(gid):
     if not group:
         abort(404)
     _check_group_access(group)
+    sb_sql, sb_params = branch_filter_sql()
     members = query(
         "SELECT e.*, s.full_name, s.phone, s.balance FROM enrollments e "
         "JOIN students s ON s.id = e.student_id WHERE e.group_id = %s ORDER BY s.full_name",
@@ -776,8 +939,8 @@ def group_view(gid):
     )
     available_students = query(
         "SELECT id, full_name, phone FROM students WHERE status = 'active' "
-        "AND id NOT IN (SELECT student_id FROM enrollments WHERE group_id = %s) ORDER BY full_name",
-        (gid,),
+        "AND id NOT IN (SELECT student_id FROM enrollments WHERE group_id = %s) " + sb_sql + "ORDER BY full_name",
+        [gid] + sb_params,
     )
     return render_template("group_view.html", group=group, members=members, available_students=available_students)
 
@@ -785,9 +948,7 @@ def group_view(gid):
 @app.route("/groups/<int:gid>/edit", methods=["GET", "POST"])
 @login_required(["admin", "manager"])
 def group_edit(gid):
-    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
-    if not group:
-        abort(404)
+    group = get_group_or_404(gid)
     courses = query("SELECT * FROM courses WHERE is_active = 1")
     teachers = query("SELECT * FROM teachers WHERE is_active = 1")
     branches = query("SELECT * FROM branches WHERE is_active = 1")
@@ -800,7 +961,7 @@ def group_edit(gid):
                 request.form.get("name", "").strip(),
                 request.form.get("course_id"),
                 request.form.get("teacher_id") or None,
-                request.form.get("branch_id") or None,
+                own_branch_id() or request.form.get("branch_id") or None,
                 request.form.get("room_id") or None,
                 request.form.get("schedule_days", ""),
                 request.form.get("schedule_time", ""),
@@ -817,6 +978,7 @@ def group_edit(gid):
 @app.route("/groups/<int:gid>/delete", methods=["POST"])
 @login_required(["admin", "manager"])
 def group_delete(gid):
+    get_group_or_404(gid)
     execute("DELETE FROM study_groups WHERE id = %s", (gid,))
     flash("Guruh o'chirildi.", "success")
     return redirect(url_for("groups"))
@@ -825,7 +987,10 @@ def group_delete(gid):
 @app.route("/groups/<int:gid>/enroll", methods=["POST"])
 @login_required(["admin", "manager", "receptionist"])
 def group_enroll(gid):
+    get_group_or_404(gid)
     sid = request.form.get("student_id")
+    if sid:
+        get_student_or_404(int(sid))
     grp = query(
         "SELECT c.monthly_fee FROM study_groups g JOIN courses c ON c.id = g.course_id WHERE g.id = %s",
         (gid,),
@@ -844,9 +1009,11 @@ def group_enroll(gid):
 @login_required(["admin", "manager", "receptionist"])
 def attendance_center():
     target_date = request.args.get("date") or date.today().isoformat()
+    att_sql, att_params = student_branch_sql("a.student_id")
+    gbf_sql, gbf_params = branch_filter_sql("g")
     summary = query(
-        "SELECT status, COUNT(*) AS c FROM attendance WHERE lesson_date = %s GROUP BY status",
-        (target_date,),
+        "SELECT a.status, COUNT(*) AS c FROM attendance a WHERE a.lesson_date = %s " + att_sql + "GROUP BY a.status",
+        [target_date] + att_params,
     )
     counts = {r["status"]: r["c"] for r in summary}
     total_marked = sum(counts.values())
@@ -857,16 +1024,16 @@ def attendance_center():
         "SELECT a.*, s.full_name, s.phone, s.parent_phone, g.name AS group_name "
         "FROM attendance a JOIN students s ON s.id = a.student_id "
         "JOIN study_groups g ON g.id = a.group_id "
-        "WHERE a.lesson_date = %s AND a.status = 'kelmadi' ORDER BY g.name, s.full_name",
-        (target_date,),
+        "WHERE a.lesson_date = %s AND a.status = 'kelmadi' " + att_sql + "ORDER BY g.name, s.full_name",
+        [target_date] + att_params,
     )
     group_stats = query(
         "SELECT g.id, g.name, t.full_name AS teacher_name, "
         "(SELECT COUNT(*) FROM enrollments e WHERE e.group_id=g.id AND e.status='active') AS total_stu, "
         "(SELECT COUNT(*) FROM attendance a WHERE a.group_id=g.id AND a.lesson_date=%s AND a.status IN ('keldi','kechikdi')) AS present_cnt, "
         "(SELECT COUNT(*) FROM attendance a WHERE a.group_id=g.id AND a.lesson_date=%s AND a.status='kelmadi') AS absent_cnt "
-        "FROM study_groups g LEFT JOIN teachers t ON t.id=g.teacher_id WHERE g.status='active' ORDER BY g.name",
-        (target_date, target_date),
+        "FROM study_groups g LEFT JOIN teachers t ON t.id=g.teacher_id WHERE g.status='active' " + gbf_sql + "ORDER BY g.name",
+        [target_date, target_date] + gbf_params,
     )
     return render_template(
         "attendance_center.html",
@@ -886,8 +1053,8 @@ def attendance_notify_absent():
     absentees = query(
         "SELECT s.full_name, s.parent_phone, g.name AS group_name "
         "FROM attendance a JOIN students s ON s.id=a.student_id JOIN study_groups g ON g.id=a.group_id "
-        "WHERE a.lesson_date = %s AND a.status = 'kelmadi'",
-        (target_date,),
+        "WHERE a.lesson_date = %s AND a.status = 'kelmadi'" + student_branch_sql("a.student_id")[0],
+        [target_date] + student_branch_sql("a.student_id")[1],
     )
     if not absentees:
         flash("Bu sanada darsga kelmaganlar yo'q.", "success")
@@ -903,10 +1070,7 @@ def attendance_notify_absent():
 @app.route("/groups/<int:gid>/attendance/mark-all", methods=["POST"])
 @login_required(["admin", "manager", "teacher"])
 def attendance_mark_all(gid):
-    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
-    if not group:
-        abort(404)
-    _check_group_access(group)
+    group = get_group_or_404(gid)
     lesson_date = request.form.get("lesson_date") or date.today().isoformat()
     members = query("SELECT student_id FROM enrollments WHERE group_id = %s AND status = 'active'", (gid,))
     uid = session["user"]["id"]
@@ -923,10 +1087,7 @@ def attendance_mark_all(gid):
 @app.route("/groups/<int:gid>/attendance/checkin", methods=["POST"])
 @login_required(["admin", "manager", "teacher"])
 def attendance_checkin(gid):
-    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
-    if not group:
-        abort(404)
-    _check_group_access(group)
+    group = get_group_or_404(gid)
     raw = request.form.get("student_code", "").strip()
     lesson_date = request.form.get("lesson_date") or date.today().isoformat()
     # Accept numeric ID or phone substring
@@ -960,10 +1121,7 @@ def attendance_checkin(gid):
 @app.route("/groups/<int:gid>/attendance", methods=["GET", "POST"])
 @login_required(["admin", "manager", "teacher"])
 def attendance(gid):
-    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
-    if not group:
-        abort(404)
-    _check_group_access(group)
+    group = get_group_or_404(gid)
     lesson_date = request.args.get("date") or request.form.get("lesson_date") or date.today().isoformat()
     members = query(
         "SELECT s.id, s.full_name, s.phone FROM enrollments e JOIN students s ON s.id = e.student_id "
@@ -1031,10 +1189,9 @@ def api_attendance_toggle():
     status = data.get("status", "keldi")
     if status not in config.ATTENDANCE_STATUSES:
         abort(400)
-    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
-    if not group:
-        abort(404)
-    _check_group_access(group)
+    group = get_group_or_404(gid)
+    if not query("SELECT id FROM enrollments WHERE group_id = %s AND student_id = %s", (gid, sid), one=True):
+        abort(400)
     execute(
         "INSERT INTO attendance (student_id, group_id, lesson_date, status, marked_by) "
         "VALUES (%s, %s, %s, %s, %s) ON DUPLICATE KEY UPDATE status=VALUES(status), marked_by=VALUES(marked_by)",
@@ -1046,10 +1203,7 @@ def api_attendance_toggle():
 @app.route("/groups/<int:gid>/grades", methods=["GET", "POST"])
 @login_required(["admin", "manager", "teacher"])
 def grades_page(gid):
-    group = query("SELECT * FROM study_groups WHERE id = %s", (gid,), one=True)
-    if not group:
-        abort(404)
-    _check_group_access(group)
+    group = get_group_or_404(gid)
     members = query(
         "SELECT s.id, s.full_name FROM enrollments e JOIN students s ON s.id = e.student_id "
         "WHERE e.group_id = %s AND e.status = 'active' ORDER BY s.full_name",
@@ -1087,6 +1241,7 @@ def grades_page(gid):
 def payments():
     if request.method == "POST":
         sid = int(request.form.get("student_id"))
+        get_student_or_404(sid)
         gid = request.form.get("group_id") or None
         amount = float(request.form.get("amount") or 0)
         method = request.form.get("method", "naqd")
@@ -1112,14 +1267,21 @@ def payments():
         flash("To'lov qabul qilindi!", "success")
         return redirect(url_for("payments"))
 
+    sbf_sql, sbf_params = branch_filter_sql("s")
     rows = query(
-        "SELECT p.*, s.full_name AS student_name, s.phone, g.name AS group_name "
+        "SELECT p.*, s.full_name AS student_name, s.phone, g.name AS group_name, "
+        "(SELECT COUNT(*) FROM payments r WHERE r.refund_of = p.id) AS refunded "
         "FROM payments p JOIN students s ON s.id = p.student_id "
-        "LEFT JOIN study_groups g ON g.id = p.group_id "
-        "ORDER BY p.id DESC LIMIT 100"
+        "LEFT JOIN study_groups g ON g.id = p.group_id WHERE 1=1 " + sbf_sql +
+        "ORDER BY p.id DESC LIMIT 100",
+        sbf_params,
     )
-    students_list = query("SELECT id, full_name, phone, balance FROM students WHERE status = 'active' ORDER BY full_name")
-    groups_list = query("SELECT id, name FROM study_groups WHERE status = 'active' ORDER BY name")
+    bf_sql, bf_params = branch_filter_sql()
+    students_list = query(
+        "SELECT id, full_name, phone, balance FROM students WHERE status = 'active' " + bf_sql + "ORDER BY full_name",
+        bf_params,
+    )
+    groups_list = query("SELECT id, name FROM study_groups WHERE status = 'active' " + bf_sql + "ORDER BY name", bf_params)
     return render_template(
         "payments.html",
         payments=rows,
@@ -1129,14 +1291,63 @@ def payments():
     )
 
 
+def _charge_once(cur, sid, gid, ctype, period_month, amount, uid):
+    """Bitta o'quvchiga bitta oy uchun bitta hisob. Ikki marta bosish yoki parallel so'rov
+    ikkinchi marta pul yechmaydi.
+
+    Avval o'quvchi qatori UPDATE bilan qulflanadi (MySQL: qator qulfi, SQLite: yozish qulfi),
+    shundan keyingina mavjud hisob tekshiriladi. group_id NULL bo'lgan oshxona/transport
+    hisoblarida UNIQUE kalit himoya qilmaydi (NULL'lar to'qnashmaydi), shuning uchun tekshiruv
+    aynan shu qulf ostida bajariladi."""
+    cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (amount, sid))
+    lock = "" if is_sqlite() else " FOR UPDATE"
+    if gid is None:
+        cur.execute(
+            "SELECT id FROM monthly_charges WHERE student_id=%s AND group_id IS NULL AND charge_type=%s AND period_month=%s" + lock,
+            (sid, ctype, period_month),
+        )
+    else:
+        cur.execute(
+            "SELECT id FROM monthly_charges WHERE student_id=%s AND group_id=%s AND charge_type=%s AND period_month=%s" + lock,
+            (sid, gid, ctype, period_month),
+        )
+    if cur.fetchone():
+        raise _AlreadyCharged()
+    cur.execute(
+        "INSERT INTO monthly_charges (student_id, group_id, charge_type, period_month, amount, created_by) "
+        "VALUES (%s, %s, %s, %s, %s, %s)",
+        (sid, gid, ctype, period_month, amount, uid),
+    )
+
+
+class _AlreadyCharged(Exception):
+    pass
+
+
+def _try_charge(sid, gid, ctype, period_month, amount, uid):
+    try:
+        transaction(lambda cur: _charge_once(cur, sid, gid, ctype, period_month, amount, uid))
+        return True
+    except (_AlreadyCharged, pymysql.err.IntegrityError, sqlite3.IntegrityError):
+        return False  # allaqachon hisoblangan (tranzaksiya bekor qilindi, balans o'zgarmadi)
+
+
 @app.route("/payments/charge-month", methods=["POST"])
 @login_required(["admin", "manager", "accountant"])
 def charge_month():
-    period_month = request.form.get("period_month") or date.today().strftime("%Y-%m")
+    period_month = (request.form.get("period_month") or date.today().strftime("%Y-%m")).strip()
+    try:
+        datetime.strptime(period_month, "%Y-%m")
+    except ValueError:
+        flash("Oy noto'g'ri formatda (YYYY-MM).", "error")
+        return redirect(request.referrer or url_for("payments"))
+    uid = session["user"]["id"]
+    sbf_sql, sbf_params = branch_filter_sql("s")
     enrollments = query(
         "SELECT e.student_id, e.group_id, e.monthly_fee, e.discount_percent, s.family_discount_pct "
         "FROM enrollments e JOIN students s ON s.id = e.student_id "
-        "WHERE e.status = 'active' AND s.status = 'active'"
+        "WHERE e.status = 'active' AND s.status = 'active'" + sbf_sql,
+        sbf_params,
     )
     charged_count = 0
     total_charged = 0.0
@@ -1145,48 +1356,20 @@ def charge_month():
         fee = float(e["monthly_fee"] or 0) * (1.0 - disc / 100.0)
         if fee <= 0:
             continue
-        exists = query(
-            "SELECT id FROM monthly_charges WHERE student_id=%s AND group_id=%s AND charge_type='tuition' AND period_month=%s",
-            (e["student_id"], e["group_id"], period_month),
-            one=True,
-        )
-        if exists:
-            continue
+        if _try_charge(e["student_id"], e["group_id"], "tuition", period_month, fee, uid):
+            charged_count += 1
+            total_charged += fee
 
-        def _charge(cur, sid=e["student_id"], gid=e["group_id"], amt=fee):
-            cur.execute(
-                "INSERT INTO monthly_charges (student_id, group_id, charge_type, period_month, amount, created_by) VALUES (%s, %s, 'tuition', %s, %s, %s)",
-                (sid, gid, period_month, amt, session["user"]["id"]),
-            )
-            cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (amt, sid))
-
-        transaction(_charge)
-        charged_count += 1
-        total_charged += fee
-
-    # Also charge meal_fee & transport_fee for active students
-    extra_students = query("SELECT id, meal_fee, transport_fee FROM students WHERE status='active' AND (meal_fee > 0 OR transport_fee > 0)")
+    # Oshxona va transport to'lovlari
+    bf_sql, bf_params = branch_filter_sql()
+    extra_students = query(
+        "SELECT id, meal_fee, transport_fee FROM students WHERE status='active' AND (meal_fee > 0 OR transport_fee > 0)" + bf_sql,
+        bf_params,
+    )
     for st in extra_students:
         for ctype, amt in (("meal", float(st["meal_fee"] or 0)), ("transport", float(st["transport_fee"] or 0))):
-            if amt <= 0:
-                continue
-            ex = query(
-                "SELECT id FROM monthly_charges WHERE student_id=%s AND charge_type=%s AND period_month=%s",
-                (st["id"], ctype, period_month),
-                one=True,
-            )
-            if ex:
-                continue
-
-            def _charge_extra(cur, sid=st["id"], ct=ctype, a=amt):
-                cur.execute(
-                    "INSERT INTO monthly_charges (student_id, group_id, charge_type, period_month, amount, created_by) VALUES (%s, NULL, %s, %s, %s, %s)",
-                    (sid, ct, period_month, a, session["user"]["id"]),
-                )
-                cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (a, sid))
-
-            transaction(_charge_extra)
-            total_charged += amt
+            if amt > 0 and _try_charge(st["id"], None, ctype, period_month, amt, uid):
+                total_charged += amt
 
     if charged_count or total_charged > 0:
         log_audit("charge_month", "monthly_charges", None, f"{period_month}: {charged_count} ta, {total_charged:,.0f} so'm")
@@ -1208,6 +1391,7 @@ def receipt(pid):
     )
     if not p:
         abort(404)
+    get_student_or_404(p["student_id"])
     qr_data = f"ALGORITM MAKTABI | Chek: {p['receipt_no']} | O'quvchi: {p['student_name']} | Summa: {p['amount']} so'm"
     img = qrcode.make(qr_data, image_factory=qrcode.image.svg.SvgPathImage)
     buf = io.BytesIO()
@@ -1220,21 +1404,37 @@ def receipt(pid):
 @login_required(["admin", "manager", "accountant"])
 def payment_refund():
     pid = int(request.form.get("payment_id") or 0)
-    p = query("SELECT * FROM payments WHERE id = %s AND is_refund = 0", (pid,), one=True)
+    p = query(
+        "SELECT p.*, s.branch_id FROM payments p JOIN students s ON s.id = p.student_id "
+        "WHERE p.id = %s AND p.is_refund = 0",
+        (pid,),
+        one=True,
+    )
     if not p:
-        flash("To'lov topilmadi yoki allaqachon qaytarilgan.", "error")
+        flash("To'lov topilmadi.", "error")
         return redirect(url_for("payments"))
+    _check_branch(p["branch_id"])
 
     def _do_refund(cur):
+        cur.execute("SELECT id FROM payments WHERE refund_of = %s", (pid,))
+        if cur.fetchone():
+            return False
         receipt_no = f"REF-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(2).upper()}"
         cur.execute(
-            "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, is_refund, created_by) "
-            "VALUES (%s, %s, %s, %s, CURDATE(), %s, %s, 1, %s)",
-            (p["student_id"], p["group_id"], p["amount"], p["method"], receipt_no, f"Qaytarish (#{p['receipt_no']})", session["user"]["id"]),
+            "INSERT INTO payments (student_id, group_id, amount, method, payment_date, receipt_no, note, is_refund, refund_of, created_by) "
+            "VALUES (%s, %s, %s, %s, CURDATE(), %s, %s, 1, %s, %s)",
+            (p["student_id"], p["group_id"], p["amount"], p["method"], receipt_no, f"Qaytarish (#{p['receipt_no']})", pid, session["user"]["id"]),
         )
         cur.execute("UPDATE students SET balance = balance - %s WHERE id = %s", (p["amount"], p["student_id"]))
+        return True
 
-    transaction(_do_refund)
+    try:
+        done = transaction(_do_refund)
+    except (pymysql.err.IntegrityError, sqlite3.IntegrityError):
+        done = False  # parallel so'rov allaqachon qaytargan (uniq_refund_of)
+    if not done:
+        flash("Bu to'lov allaqachon qaytarilgan.", "error")
+        return redirect(url_for("payments"))
     log_audit("refund", "payment", pid, f"Qaytarildi: {p['amount']}")
     flash("To'lov qaytarildi va o'quvchi balansidan yechildi.", "success")
     return redirect(url_for("payments"))
@@ -1243,7 +1443,13 @@ def payment_refund():
 @app.route("/enrollments/<int:eid>/status", methods=["POST"])
 @login_required(["admin", "manager", "receptionist"])
 def enrollment_status(eid):
+    enr = query("SELECT student_id FROM enrollments WHERE id = %s", (eid,), one=True)
+    if not enr:
+        abort(404)
+    get_student_or_404(enr["student_id"])
     st = request.form.get("status", "active")
+    if st not in ENROLLMENT_STATUSES:
+        abort(400)
     execute("UPDATE enrollments SET status = %s WHERE id = %s", (st, eid))
     flash("Guruhdagi holat yangilandi.", "success")
     return redirect(request.referrer or url_for("students"))
@@ -1254,7 +1460,8 @@ def enrollment_status(eid):
 def overdue():
     debtors = query(
         "SELECT s.*, b.name AS branch_name FROM students s LEFT JOIN branches b ON b.id = s.branch_id "
-        "WHERE s.balance < 0 AND s.status = 'active' ORDER BY s.balance ASC"
+        "WHERE s.balance < 0 AND s.status = 'active' " + branch_filter_sql("s")[0] + "ORDER BY s.balance ASC",
+        branch_filter_sql("s")[1],
     )
     return render_template("overdue.html", debtors=debtors)
 
@@ -1262,7 +1469,8 @@ def overdue():
 @app.route("/overdue/remind", methods=["POST"])
 @login_required(["admin", "manager", "accountant"])
 def overdue_remind():
-    debtors = query("SELECT full_name, phone, balance FROM students WHERE balance < 0 AND status = 'active'")
+    bf_sql, bf_params = branch_filter_sql()
+    debtors = query("SELECT full_name, phone, balance FROM students WHERE balance < 0 AND status = 'active'" + bf_sql, bf_params)
     if not debtors:
         flash("Qarzdorlar mavjud emas.", "success")
         return redirect(url_for("overdue"))
@@ -1282,7 +1490,7 @@ def expenses():
             "INSERT INTO expenses (branch_id, category, amount, expense_date, description, created_by) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
             (
-                request.form.get("branch_id") or None,
+                own_branch_id() or request.form.get("branch_id") or None,
                 request.form.get("category", "boshqa"),
                 float(request.form.get("amount") or 0),
                 request.form.get("expense_date") or date.today().isoformat(),
@@ -1293,7 +1501,9 @@ def expenses():
         flash("Xarajat qo'shildi.", "success")
         return redirect(url_for("expenses"))
     rows = query(
-        "SELECT e.*, b.name AS branch_name FROM expenses e LEFT JOIN branches b ON b.id = e.branch_id ORDER BY e.expense_date DESC, e.id DESC"
+        "SELECT e.*, b.name AS branch_name FROM expenses e LEFT JOIN branches b ON b.id = e.branch_id WHERE 1=1 "
+        + branch_filter_sql("e")[0] + "ORDER BY e.expense_date DESC, e.id DESC",
+        branch_filter_sql("e")[1],
     )
     branches = query("SELECT * FROM branches WHERE is_active = 1")
     return render_template("expenses.html", expenses=rows, branches=branches, categories=config.EXPENSE_CATEGORIES)
@@ -1682,13 +1892,22 @@ def schedule_delete(sid):
     return redirect(url_for("schedule_page"))
 
 
+def get_lead_or_404(lid):
+    lead = query("SELECT * FROM leads WHERE id = %s", (lid,), one=True)
+    if not lead:
+        abort(404)
+    _check_branch(lead["branch_id"])
+    return lead
+
+
 @app.route("/leads")
 @login_required(["admin", "manager", "receptionist"])
 def leads():
     rows = query(
         "SELECT l.*, c.name AS course_name, b.name AS branch_name "
         "FROM leads l LEFT JOIN courses c ON c.id = l.course_id "
-        "LEFT JOIN branches b ON b.id = l.branch_id ORDER BY l.id DESC"
+        "LEFT JOIN branches b ON b.id = l.branch_id WHERE 1=1 " + branch_filter_sql("l")[0] + "ORDER BY l.id DESC",
+        branch_filter_sql("l")[1],
     )
     return render_template("leads.html", leads=rows, statuses=config.LEAD_STATUSES)
 
@@ -1705,7 +1924,7 @@ def lead_add():
                 request.form.get("full_name", "").strip(),
                 request.form.get("phone", "").strip(),
                 request.form.get("course_id") or None,
-                request.form.get("branch_id") or None,
+                own_branch_id() or request.form.get("branch_id") or None,
                 request.form.get("source", "sayt"),
                 request.form.get("status", "yangi"),
                 request.form.get("note", "").strip(),
@@ -1719,6 +1938,7 @@ def lead_add():
 @app.route("/leads/<int:lid>/status", methods=["POST"])
 @login_required(["admin", "manager", "receptionist"])
 def lead_status(lid):
+    get_lead_or_404(lid)
     if request.is_json:
         st = (request.get_json(silent=True) or {}).get("status", "yangi")
         if st not in config.LEAD_STATUSES:
@@ -1733,9 +1953,7 @@ def lead_status(lid):
 @app.route("/leads/<int:lid>/analyze", methods=["POST"])
 @login_required(["admin", "manager", "receptionist"])
 def lead_analyze(lid):
-    lead = query("SELECT * FROM leads WHERE id = %s", (lid,), one=True)
-    if not lead:
-        abort(404)
+    lead = get_lead_or_404(lid)
     res = analyze_lead(lead)
     execute("UPDATE leads SET ai_score = %s WHERE id = %s", (res["score"], lid))
     flash(f"AI Tahlil ({res['score']}/100): {res['advice']}", "success")
@@ -1745,12 +1963,10 @@ def lead_analyze(lid):
 @app.route("/leads/<int:lid>/convert", methods=["POST"])
 @login_required(["admin", "manager", "receptionist"])
 def lead_convert(lid):
-    lead = query("SELECT * FROM leads WHERE id = %s", (lid,), one=True)
-    if not lead:
-        abort(404)
+    lead = get_lead_or_404(lid)
     sid = execute(
         "INSERT INTO students (full_name, phone, branch_id, notes) VALUES (%s, %s, %s, %s)",
-        (lead["full_name"], lead["phone"], lead["branch_id"], lead["note"] or ""),
+        (lead["full_name"], lead["phone"], own_branch_id() or lead["branch_id"], lead["note"] or ""),
     )
     execute("UPDATE leads SET status = 'yozildi' WHERE id = %s", (lid,))
     flash("Lid o'quvchilar ro'yxatiga o'tkazildi!", "success")
@@ -2200,8 +2416,30 @@ def settings_page():
 def search():
     q = request.args.get("q", "").strip()
     like = f"%{q}%"
-    students_res = query("SELECT id, full_name, phone, balance FROM students WHERE full_name LIKE %s OR phone LIKE %s LIMIT 15", (like, like)) if q else []
-    groups_res = query("SELECT id, name, schedule_days, schedule_time FROM study_groups WHERE name LIKE %s LIMIT 15", (like,)) if q else []
+    user = session["user"]
+    if user.get("role") == "teacher":
+        # O'qituvchi faqat o'z guruhlari va ulardagi o'quvchilarni ko'radi (balanssiz)
+        tid = user.get("teacher_id")
+        students_res = query(
+            "SELECT DISTINCT s.id, s.full_name, s.phone FROM students s "
+            "JOIN enrollments e ON e.student_id = s.id JOIN study_groups g ON g.id = e.group_id "
+            "WHERE g.teacher_id = %s AND (s.full_name LIKE %s OR s.phone LIKE %s) LIMIT 15",
+            (tid, like, like),
+        ) if q else []
+        groups_res = query(
+            "SELECT id, name, schedule_days, schedule_time FROM study_groups WHERE teacher_id = %s AND name LIKE %s LIMIT 15",
+            (tid, like),
+        ) if q else []
+    else:
+        bf_sql, bf_params = branch_filter_sql()
+        students_res = query(
+            "SELECT id, full_name, phone, balance FROM students WHERE (full_name LIKE %s OR phone LIKE %s) " + bf_sql + "LIMIT 15",
+            [like, like] + bf_params,
+        ) if q else []
+        groups_res = query(
+            "SELECT id, name, schedule_days, schedule_time FROM study_groups WHERE name LIKE %s " + bf_sql + "LIMIT 15",
+            [like] + bf_params,
+        ) if q else []
     teachers_res = query("SELECT id, full_name, specialty FROM teachers WHERE full_name LIKE %s LIMIT 15", (like,)) if q else []
     return render_template("search.html", q=q, students=students_res, groups=groups_res, teachers=teachers_res)
 
@@ -2252,9 +2490,10 @@ def api_quick_search():
             items.append(n)
     if q and role != "teacher":
         like = f"%{q}%"
-        for s in query("SELECT id, full_name, phone FROM students WHERE full_name LIKE %s OR phone LIKE %s LIMIT 5", (like, like)):
+        bf_sql, bf_params = branch_filter_sql()
+        for s in query("SELECT id, full_name, phone FROM students WHERE (full_name LIKE %s OR phone LIKE %s) " + bf_sql + "LIMIT 5", [like, like] + bf_params):
             items.append({"title": f"🎓 {s['full_name']}", "sub": s["phone"], "url": url_for("student_view", sid=s["id"])})
-        for g in query("SELECT id, name FROM study_groups WHERE name LIKE %s LIMIT 4", (like,)):
+        for g in query("SELECT id, name FROM study_groups WHERE name LIKE %s " + bf_sql + "LIMIT 4", [like] + bf_params):
             items.append({"title": f"🧩 {g['name']}", "sub": "Guruh", "url": url_for("group_view", gid=g["id"])})
         for t in query("SELECT id, full_name, specialty FROM teachers WHERE full_name LIKE %s LIMIT 3", (like,)):
             items.append({"title": f"✨ {t['full_name']}", "sub": t["specialty"], "url": url_for("teacher_view", tid=t["id"])})
@@ -2270,39 +2509,102 @@ def api_ai_chat():
 
     data = request.get_json(silent=True) or {}
     question = data.get("question", "")
+    answer = answer_school_question(question, _ai_context())
+    return jsonify({"answer": answer})
+
+
+def _ai_context():
+    """AI yordamchiga beriladigan ma'lumotlar foydalanuvchi ko'ra oladigan doiradan chiqmaydi:
+    menejer va registrator faqat o'z filialini, o'qituvchi faqat o'z guruhlarini ko'radi."""
+    user = session["user"]
+    role = user.get("role")
     dow = date.today().isoweekday()
-    role = session["user"].get("role")
+
+    # Har bir jadval uchun cheklov sharti: (SQL bo'lagi, parametrlar)
+    if role == "teacher":
+        tid = user.get("teacher_id") or 0
+        g_sql, g_p = " AND g.teacher_id = %s ", [tid]
+        s_sql = " AND s.id IN (SELECT e2.student_id FROM enrollments e2 JOIN study_groups g2 ON g2.id = e2.group_id WHERE g2.teacher_id = %s) "
+        s_p = [tid]
+        t_sql, t_p = " AND t.id = %s ", [tid]
+        r_sql, r_p = "", []
+    else:
+        bid = own_branch_id()
+        if bid:
+            g_sql, g_p = " AND g.branch_id = %s ", [bid]
+            s_sql, s_p = " AND s.branch_id = %s ", [bid]
+            t_sql = " AND t.id IN (SELECT g3.teacher_id FROM study_groups g3 WHERE g3.branch_id = %s) "
+            t_p = [bid]
+            r_sql, r_p = " AND r.branch_id = %s ", [bid]
+        else:
+            g_sql = s_sql = t_sql = r_sql = ""
+            g_p, s_p, t_p, r_p = [], [], [], []
+
     ctx = {
-        "students_count": query("SELECT COUNT(*) AS c FROM students WHERE status='active'", one=True)["c"],
-        "groups_count": query("SELECT COUNT(*) AS c FROM study_groups WHERE status='active'", one=True)["c"],
-        "teachers_count": query("SELECT COUNT(*) AS c FROM teachers WHERE is_active=1", one=True)["c"],
-        "today_lessons": query("SELECT sc.start_time, sc.end_time, g.name AS group_name, r.name AS room_name FROM schedule sc JOIN study_groups g ON g.id=sc.group_id LEFT JOIN rooms r ON r.id=sc.room_id WHERE sc.day_of_week=%s ORDER BY sc.start_time", (dow,)),
-        "all_rooms": query("SELECT name, capacity FROM rooms WHERE is_active=1"),
+        "students_count": query("SELECT COUNT(*) AS c FROM students s WHERE s.status='active'" + s_sql, s_p, one=True)["c"],
+        "groups_count": query("SELECT COUNT(*) AS c FROM study_groups g WHERE g.status='active'" + g_sql, g_p, one=True)["c"],
+        "teachers_count": query("SELECT COUNT(*) AS c FROM teachers t WHERE t.is_active=1" + t_sql, t_p, one=True)["c"],
+        "today_lessons": query(
+            "SELECT sc.start_time, sc.end_time, g.name AS group_name, r.name AS room_name FROM schedule sc "
+            "JOIN study_groups g ON g.id=sc.group_id LEFT JOIN rooms r ON r.id=sc.room_id "
+            "WHERE sc.day_of_week=%s" + g_sql + " ORDER BY sc.start_time",
+            [dow] + g_p,
+        ),
+        "all_rooms": query("SELECT r.name, r.capacity FROM rooms r WHERE r.is_active=1" + r_sql, r_p),
         "top_absentees": query(
             "SELECT s.full_name, g.name AS group_name, COUNT(*) AS missed "
             "FROM attendance a JOIN students s ON s.id=a.student_id JOIN study_groups g ON g.id=a.group_id "
-            "WHERE a.status='kelmadi' AND a.lesson_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) "
-            "GROUP BY s.id, g.id ORDER BY missed DESC LIMIT 5"
+            "WHERE a.status='kelmadi' AND a.lesson_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)" + g_sql +
+            " GROUP BY s.id, s.full_name, g.id, g.name ORDER BY missed DESC LIMIT 5",
+            g_p,
         ),
-        "avg_grade": float(query("SELECT COALESCE(AVG(score / NULLIF(max_score, 0) * 100), 0) AS a FROM grades", one=True)["a"]),
+        "avg_grade": float(query(
+            "SELECT COALESCE(AVG(gr.score / NULLIF(gr.max_score, 0) * 100), 0) AS a "
+            "FROM grades gr JOIN study_groups g ON g.id = gr.group_id WHERE 1=1" + g_sql,
+            g_p, one=True,
+        )["a"]),
     }
-    if role in ("admin", "manager", "accountant"):
-        ctx.update({
-            "new_leads": query("SELECT COUNT(*) AS c FROM leads WHERE status IN ('yangi','qabul_qilindi','sinov_darsi')", one=True)["c"],
-            "debtors_count": query("SELECT COUNT(*) AS c FROM students WHERE balance < 0 AND status='active'", one=True)["c"],
-            "total_debt": float(query("SELECT COALESCE(SUM(ABS(balance)),0) AS s FROM students WHERE balance < 0 AND status='active'", one=True)["s"]),
-            "top_debtors": query("SELECT full_name, phone, balance FROM students WHERE balance < 0 AND status='active' ORDER BY balance ASC LIMIT 5"),
-            "today_income": float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END),0) AS s FROM payments WHERE payment_date=CURDATE()", one=True)["s"]),
-            "month_income": float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END),0) AS s FROM payments WHERE YEAR(payment_date)=YEAR(CURDATE()) AND MONTH(payment_date)=MONTH(CURDATE())", one=True)["s"]),
-            "expected_monthly": float(query("SELECT COALESCE(SUM(e.monthly_fee*(1-e.discount_percent/100)),0) AS s FROM enrollments e JOIN students s ON s.id=e.student_id WHERE e.status='active' AND s.status='active'", one=True)["s"]),
-            "month_expenses": float(query("SELECT COALESCE(SUM(amount),0) AS s FROM expenses WHERE YEAR(expense_date)=YEAR(CURDATE()) AND MONTH(expense_date)=MONTH(CURDATE())", one=True)["s"]),
-            "net_profit": float(query("SELECT COALESCE(SUM(CASE WHEN is_refund=0 THEN amount ELSE -amount END),0) AS s FROM payments", one=True)["s"]) - float(query("SELECT COALESCE(SUM(amount),0) AS s FROM expenses", one=True)["s"]) - float(query("SELECT COALESCE(SUM(amount),0) AS s FROM teacher_payouts", one=True)["s"]),
-        })
-    elif role == "receptionist":
-        ctx["new_leads"] = query("SELECT COUNT(*) AS c FROM leads WHERE status IN ('yangi','qabul_qilindi','sinov_darsi')", one=True)["c"]
 
-    answer = answer_school_question(question, ctx)
-    return jsonify({"answer": answer})
+    if role in ("admin", "manager", "accountant", "receptionist"):
+        l_sql = s_sql.replace("s.branch_id", "l.branch_id")
+        ctx["new_leads"] = query(
+            "SELECT COUNT(*) AS c FROM leads l WHERE l.status IN ('yangi','qabul_qilindi','sinov_darsi')" + l_sql,
+            s_p, one=True,
+        )["c"]
+
+    if role in ("admin", "manager", "accountant"):
+        pay_sql = " FROM payments p JOIN students s ON s.id = p.student_id WHERE 1=1" + s_sql
+        signed = "COALESCE(SUM(CASE WHEN p.is_refund=0 THEN p.amount ELSE -p.amount END),0)"
+        x_sql = s_sql.replace("s.branch_id", "x.branch_id")
+        ctx.update({
+            "debtors_count": query("SELECT COUNT(*) AS c FROM students s WHERE s.balance < 0 AND s.status='active'" + s_sql, s_p, one=True)["c"],
+            "total_debt": float(query("SELECT COALESCE(SUM(ABS(s.balance)),0) AS t FROM students s WHERE s.balance < 0 AND s.status='active'" + s_sql, s_p, one=True)["t"]),
+            "top_debtors": query("SELECT s.full_name, s.phone, s.balance FROM students s WHERE s.balance < 0 AND s.status='active'" + s_sql + " ORDER BY s.balance ASC LIMIT 5", s_p),
+            "today_income": float(query(f"SELECT {signed} AS t" + pay_sql + " AND p.payment_date=CURDATE()", s_p, one=True)["t"]),
+            "month_income": float(query(
+                f"SELECT {signed} AS t" + pay_sql +
+                " AND YEAR(p.payment_date)=YEAR(CURDATE()) AND MONTH(p.payment_date)=MONTH(CURDATE())",
+                s_p, one=True,
+            )["t"]),
+            "expected_monthly": float(query(
+                "SELECT COALESCE(SUM(e.monthly_fee*(1-e.discount_percent/100)),0) AS t FROM enrollments e "
+                "JOIN students s ON s.id=e.student_id WHERE e.status='active' AND s.status='active'" + s_sql,
+                s_p, one=True,
+            )["t"]),
+            "month_expenses": float(query(
+                "SELECT COALESCE(SUM(x.amount),0) AS t FROM expenses x "
+                "WHERE YEAR(x.expense_date)=YEAR(CURDATE()) AND MONTH(x.expense_date)=MONTH(CURDATE())" + x_sql,
+                s_p, one=True,
+            )["t"]),
+        })
+        # Umumiy sof foyda (o'qituvchilar maoshi bilan) faqat butun maktabni ko'radiganlarga: /profit sahifasi kabi
+        if role in ("admin", "accountant"):
+            ctx["net_profit"] = (
+                float(query(f"SELECT {signed} AS t FROM payments p", one=True)["t"])
+                - float(query("SELECT COALESCE(SUM(amount),0) AS t FROM expenses", one=True)["t"])
+                - float(query("SELECT COALESCE(SUM(amount),0) AS t FROM teacher_payouts", one=True)["t"])
+            )
+    return ctx
 
 
 @app.route("/health")

@@ -12,7 +12,29 @@ services:
         value: "0"
       - key: SECRET_KEY
         generateValue: true
+      # Yangi bazadagi admin paroli. Render panelida o'zingiz kiritasiz (gitga tushmaydi).
+      # Kiritilmasa, tasodifiy parol yaratilib, Render loglarida bir marta ko'rsatiladi.
+      - key: ADMIN_PASSWORD
+        sync: false
       - key: SCHOOL_NAME
         value: Algoritm
       - key: SCHOOL_SUBTITLE
         value: Zamonaviy Ta'lim Markazi
+
+# DIQQAT: MA'LUMOTLAR SAQLANISHI
+# Render bepul (free) tarifida disk vaqtinchalik: har deploy yoki qayta ishga
+# tushishda SQLite bazasi (algoritm_maktab.db) o'chib ketadi. Haqiqiy ish uchun
+# quyidagilardan birini tanlang:
+#
+# 1) Tashqi MySQL bazasi (bepul variantlari ham bor). Yuqoridagi DB_ENGINE ni
+#    "mysql" qiling va DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME larni
+#    Render panelida kiriting.
+#
+# 2) Pullik tarif + doimiy disk. plan ni "starter" qiling va quyidagini qo'shing:
+#      disk:
+#        name: data
+#        mountPath: /var/data
+#        sizeGB: 1
+#    hamda envVars ga:
+#      - key: SQLITE_PATH
+#        value: /var/data/algoritm_maktab.db

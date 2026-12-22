@@ -31,12 +31,12 @@
         <td>{{ p.group_name or '—' }}</td>
         <td>
           <strong>{% if p.is_refund %}-{% endif %}{{ p.amount | money }} so'm</strong>
-          {% if p.is_refund %}<span class="badge bad">Qaytarilgan</span>{% endif %}
+          {% if p.is_refund %}<span class="badge bad">Qaytarish</span>{% elif p.refunded %}<span class="badge bad">Qaytarilgan</span>{% endif %}
         </td>
         <td><span class="badge info">{{ p.method }}</span></td>
         <td style="display:flex;gap:5px;">
           <a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">🖨️ Chek</a>
-          {% if not p.is_refund and session.user.role in ['admin', 'manager', 'accountant'] %}
+          {% if not p.is_refund and not p.refunded and session.user.role in ['admin', 'manager', 'accountant'] %}
           <form method="post" action="{{ url_for('payment_refund') }}" onsubmit="return confirm('To\'lov qaytarilsinmi?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="payment_id" value="{{ p.id }}">

@@ -1,5 +1,18 @@
-from werkzeug.security import generate_password_hash
+import secrets
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from config import config
 from db import query, execute, is_sqlite
+
+# Faqat lokal demo uchun (SEED_DEMO_PASSWORDS=1). Aks holda tasodifiy parollar yaratiladi.
+DEMO_PASSWORDS = {
+    "admin": "admin123",
+    "manager": "manager123",
+    "teacher": "teacher123",
+    "buxgalter": "bux123",
+    "qabul": "qabul123",
+}
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS branches (
@@ -570,31 +583,95 @@ CREATE TABLE IF NOT EXISTS tasks (
 """
 
 
+def _column_exists(table, column):
+    if is_sqlite():
+        rows = query(f"PRAGMA table_info({table})")
+        return any(r["name"] == column for r in rows)
+    row = query(
+        "SELECT COUNT(*) AS c FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s",
+        (table, column),
+        one=True,
+    )
+    return bool(row and row["c"])
+
+
+def _index_exists(table, index):
+    if is_sqlite():
+        rows = query(f"PRAGMA index_list({table})")
+        return any(r["name"] == index for r in rows)
+    row = query(
+        "SELECT COUNT(*) AS c FROM information_schema.STATISTICS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = %s",
+        (table, index),
+        one=True,
+    )
+    return bool(row and row["c"])
+
+
 def migrate_schema():
     """Safely add new columns to existing tables without dropping data."""
-    if is_sqlite():
-        return
-    alters = [
-        ("students", "meal_fee", "ALTER TABLE students ADD COLUMN meal_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER balance"),
-        ("students", "transport_fee", "ALTER TABLE students ADD COLUMN transport_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER meal_fee"),
-        ("students", "family_discount_pct", "ALTER TABLE students ADD COLUMN family_discount_pct DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER transport_fee"),
-        ("monthly_charges", "charge_type", "ALTER TABLE monthly_charges ADD COLUMN charge_type VARCHAR(20) NOT NULL DEFAULT 'tuition' AFTER group_id"),
-        ("teachers", "hourly_rate", "ALTER TABLE teachers ADD COLUMN hourly_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER salary_percent"),
-    ]
-    for tbl, col, sql in alters:
-        exists = query(
-            "SELECT COUNT(*) AS c FROM information_schema.COLUMNS "
-            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s",
-            (tbl, col),
+    if not is_sqlite():
+        alters = [
+            ("students", "meal_fee", "ALTER TABLE students ADD COLUMN meal_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER balance"),
+            ("students", "transport_fee", "ALTER TABLE students ADD COLUMN transport_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER meal_fee"),
+            ("students", "family_discount_pct", "ALTER TABLE students ADD COLUMN family_discount_pct DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER transport_fee"),
+            ("monthly_charges", "charge_type", "ALTER TABLE monthly_charges ADD COLUMN charge_type VARCHAR(20) NOT NULL DEFAULT 'tuition' AFTER group_id"),
+            ("teachers", "hourly_rate", "ALTER TABLE teachers ADD COLUMN hourly_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER salary_percent"),
+        ]
+        for tbl, col, sql in alters:
+            if not _column_exists(tbl, col):
+                execute(sql)
+        # Allow NULL group_id in monthly_charges for meal/transport
+        try:
+            execute("ALTER TABLE monthly_charges MODIFY COLUMN group_id INT NULL")
+        except Exception:
+            pass
+
+    # Ikkala baza (MySQL va SQLite) uchun umumiy migratsiyalar
+    if not _column_exists("users", "must_change_password"):
+        execute("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0")
+    if not _column_exists("payments", "refund_of"):
+        execute("ALTER TABLE payments ADD COLUMN refund_of INTEGER NULL")
+        _backfill_refund_links()
+    if not _index_exists("payments", "uniq_refund_of"):
+        # Bitta to'lov faqat bir marta qaytarilishi mumkin (NULL qiymatlar cheklanmaydi)
+        execute("CREATE UNIQUE INDEX uniq_refund_of ON payments (refund_of)")
+
+    _flag_default_passwords()
+
+
+def _backfill_refund_links():
+    """Eski qaytarishlarni (izohdagi chek raqami orqali) asl to'lovga bog'laydi."""
+    refunds = query("SELECT id, note FROM payments WHERE is_refund = 1 AND refund_of IS NULL ORDER BY id")
+    linked = set()
+    for r in refunds:
+        note = r.get("note") or ""
+        if "(#" not in note:
+            continue
+        receipt_no = note.split("(#", 1)[1].rstrip(")")
+        orig = query(
+            "SELECT id FROM payments WHERE receipt_no = %s AND is_refund = 0 ORDER BY id LIMIT 1",
+            (receipt_no,),
             one=True,
         )
-        if exists and exists["c"] == 0:
-            execute(sql)
-    # Allow NULL group_id in monthly_charges for meal/transport
-    try:
-        execute("ALTER TABLE monthly_charges MODIFY COLUMN group_id INT NULL")
-    except Exception:
-        pass
+        if orig and orig["id"] not in linked:
+            execute("UPDATE payments SET refund_of = %s WHERE id = %s", (orig["id"], r["id"]))
+            linked.add(orig["id"])
+
+
+def _flag_default_passwords():
+    """Standart demo parollari bilan qolgan hisoblarni parolni almashtirishga majburlaydi."""
+    if config.SEED_DEMO_PASSWORDS:
+        return
+    done = query("SELECT `value` FROM settings WHERE `key` = 'default_pw_checked'", one=True)
+    if done:
+        return
+    for uname, pwd in DEMO_PASSWORDS.items():
+        u = query("SELECT id, password_hash FROM users WHERE username = %s", (uname,), one=True)
+        if u and check_password_hash(u["password_hash"], pwd):
+            execute("UPDATE users SET must_change_password = 1 WHERE id = %s", (u["id"],))
+    execute("INSERT INTO settings (`key`, `value`) VALUES ('default_pw_checked', '1')")
 
 
 def seed_initial_data():
@@ -639,18 +716,34 @@ def seed_initial_data():
 
     # 4. Users
     demo_users = [
-        ("admin", "admin123", "Alisher Navoiy (Direktor)", "admin", "+998 90 100 00 01", None, None),
-        ("manager", "manager123", "Jasur Rahimov", "manager", "+998 90 100 00 02", b1, None),
-        ("teacher", "teacher123", "Azizbek Karimov", "teacher", "+998 90 111 22 33", b1, t1),
-        ("buxgalter", "bux123", "Nilufar Saidova", "accountant", "+998 90 100 00 03", None, None),
-        ("qabul", "qabul123", "Zarina Umarova", "receptionist", "+998 90 100 00 04", b1, None),
+        ("admin", "Alisher Navoiy (Direktor)", "admin", "+998 90 100 00 01", None, None),
+        ("manager", "Jasur Rahimov", "manager", "+998 90 100 00 02", b1, None),
+        ("teacher", "Azizbek Karimov", "teacher", "+998 90 111 22 33", b1, t1),
+        ("buxgalter", "Nilufar Saidova", "accountant", "+998 90 100 00 03", None, None),
+        ("qabul", "Zarina Umarova", "receptionist", "+998 90 100 00 04", b1, None),
     ]
-    for uname, pwd, fname, role, phone, br, tid in demo_users:
+    demo_mode = config.SEED_DEMO_PASSWORDS
+    created = []
+    for uname, fname, role, phone, br, tid in demo_users:
+        if demo_mode:
+            pwd = DEMO_PASSWORDS[uname]
+        elif uname == "admin" and config.ADMIN_PASSWORD:
+            pwd = config.ADMIN_PASSWORD
+        else:
+            pwd = secrets.token_urlsafe(9)
         execute(
-            "INSERT INTO users (username, password_hash, full_name, role, phone, branch_id, teacher_id) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (uname, generate_password_hash(pwd), fname, role, phone, br, tid)
+            "INSERT INTO users (username, password_hash, full_name, role, phone, branch_id, teacher_id, must_change_password) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (uname, generate_password_hash(pwd), fname, role, phone, br, tid, 0 if demo_mode else 1)
         )
+        created.append((uname, pwd))
+    if not demo_mode:
+        print("=" * 60)
+        print("BOSHLANG'ICH LOGIN/PAROLLAR (birinchi kirishda almashtiriladi):")
+        for uname, pwd in created:
+            shown = "(ADMIN_PASSWORD dan)" if uname == "admin" and config.ADMIN_PASSWORD else pwd
+            print(f"  {uname:<10} {shown}")
+        print("=" * 60, flush=True)
 
     # 5. Courses
     c1 = execute(

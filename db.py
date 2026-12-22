@@ -14,6 +14,8 @@ _POOLS = {}
 _POOL_MAX = 20
 _SQLITE_LOCK = threading.Lock()
 _ACTIVE_ENGINE = None
+# DB_ENGINE=auto rejimida MySQL topilmay SQLite'ga o'tilgan bo'lsa, sababi shu yerda
+DB_FALLBACK_REASON = None
 
 
 def is_sqlite() -> bool:
@@ -35,7 +37,20 @@ def is_sqlite() -> bool:
         c.close()
         _ACTIVE_ENGINE = "mysql"
         return False
-    except Exception:
+    except Exception as e:
+        # MySQL topilmadi: SQLite'ga o'tiladi, lekin buni jim qilmaymiz. Ma'lumotlar phpMyAdmin'da
+        # ko'rinmay qolmasligi uchun konsolga va admin paneliga ogohlantirish chiqadi.
+        global DB_FALLBACK_REASON
+        DB_FALLBACK_REASON = str(e) or e.__class__.__name__
+        print(
+            "\n" + "!" * 70 + "\n"
+            "[OGOHLANTIRISH] MySQL'ga ulanib bo'lmadi, SQLite fayliga yozilmoqda:\n"
+            f"  {config.SQLITE_PATH}\n"
+            f"  Sabab: {DB_FALLBACK_REASON}\n"
+            "  Bu ma'lumotlar phpMyAdmin'da KO'RINMAYDI. OpenServer'da MySQL ishga tushganini\n"
+            "  tekshiring va .env faylida DB_ENGINE=mysql qilib qo'ying.\n" + "!" * 70 + "\n",
+            flush=True,
+        )
         _ACTIVE_ENGINE = "sqlite"
         return True
 
@@ -55,6 +70,13 @@ def _sqlite_date_format(val, fmt):
     return s
 
 
+# SQLite UPSERT uchun UNIQUE kalitlar (MySQL'dagi ON DUPLICATE KEY ga mos)
+_UPSERT_TARGETS = {
+    "attendance": "(student_id, group_id, lesson_date)",
+    "settings": "(`key`)",
+}
+
+
 def _translate_sql(sql: str) -> str:
     s = sql.strip()
     s = s.replace("%%", "%")
@@ -72,10 +94,14 @@ def _translate_sql(sql: str) -> str:
         flags=re.I,
     )
     s = re.sub(r"\bINSERT\s+IGNORE\s+INTO\b", "INSERT OR IGNORE INTO", s, flags=re.I)
-    if re.search(r"\bON\s+DUPLICATE\s+KEY\s+UPDATE\b", s, flags=re.I):
-        # Convert MySQL upsert to SQLite INSERT OR REPLACE for attendance/settings
-        s = re.sub(r"^INSERT\s+INTO\b", "INSERT OR REPLACE INTO", s, flags=re.I)
-        s = re.sub(r"\bON\s+DUPLICATE\s+KEY\s+UPDATE\b.*$", "", s, flags=re.I | re.S)
+    m = re.search(r"\bON\s+DUPLICATE\s+KEY\s+UPDATE\b", s, flags=re.I)
+    if m:
+        # MySQL upsert -> SQLite UPSERT. INSERT OR REPLACE butun qatorni almashtirib,
+        # yangilanmagan ustunlarni (masalan, davomat izohi) o'chirib yuborardi.
+        table = re.match(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+`?(\w+)`?", s, flags=re.I)
+        target = _UPSERT_TARGETS.get(table.group(1).lower(), "") if table else ""
+        updates = re.sub(r"\bVALUES\(\s*(`?\w+`?)\s*\)", r"excluded.\1", s[m.end():], flags=re.I)
+        s = f"{s[:m.start()]}ON CONFLICT{target} DO UPDATE SET{updates}"
     s = s.replace("%s", "?")
     return s
 
@@ -257,7 +283,13 @@ def ensure_database():
         return
     cfg = get_db_config()
     db_name = cfg.pop("database")
-    conn = pymysql.connect(**cfg, cursorclass=DictCursor)
+    try:
+        conn = pymysql.connect(**cfg, cursorclass=DictCursor)
+    except pymysql.err.OperationalError as e:
+        raise RuntimeError(
+            f"MySQL'ga ulanib bo'lmadi ({cfg['host']}:{cfg['port']}, foydalanuvchi {cfg['user']}): {e}. "
+            "OpenServer'da MySQL ishga tushganini va .env dagi DB_USER/DB_PASSWORD to'g'riligini tekshiring."
+        ) from e
     try:
         with conn.cursor() as cur:
             cur.execute(

@@ -33,8 +33,10 @@
       <button class="btn primary" style="width:100%;justify-content:center;padding:11px;font-size:14px;">Kirish →</button>
     </form>
     <div style="margin-top:16px;padding-top:14px;border-top:var(--bd);font-size:12px;color:var(--muted);">
+      {% if demo_passwords %}
       <div><strong>Demo kirishlar:</strong></div>
       <div>Admin: <code>admin</code> / <code>admin123</code> · Menejer: <code>manager</code> / <code>manager123</code></div>
+      {% endif %}
       <div style="margin-top:8px;"><a href="{{ url_for('apply') }}">📝 Onlayn kursga yozilish sahifasi</a></div>
     </div>
   </div>
