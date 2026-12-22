@@ -6,6 +6,7 @@
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
     <a class="btn primary" href="{{ url_for('attendance', gid=group.id) }}">✅ Davomat</a>
     <a class="btn" href="{{ url_for('grades_page', gid=group.id) }}">📝 Baholar</a>
+    {% if session.user.role in ['admin', 'manager', 'receptionist'] %}<a class="btn" href="{{ url_for('group_parent_links', gid=group.id) }}">📲 Ota-onalar QR</a>{% endif %}
     {% if session.user.role in ['admin', 'manager'] %}
     <a class="btn" href="{{ url_for('group_edit', gid=group.id) }}">✏️ Tahrir</a>
     {% endif %}

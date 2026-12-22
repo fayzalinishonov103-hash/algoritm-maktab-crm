@@ -108,6 +108,41 @@
   </div>
 </div>
 
+{% if session.user.role in ['admin', 'manager', 'receptionist'] %}
+<div class="card" id="ota-ona">
+  <h2>📲 Ota-ona Telegram boti</h2>
+  {% if not parent_bot_ready %}
+  <p style="margin:0;">Bot hali ulanmagan.{% if session.user.role == 'admin' %} <a href="{{ url_for('telegram_bot_settings') }}">Sozlamalarda ulang</a>.{% endif %}</p>
+  {% else %}
+  {% if parent_links %}
+  <table>
+    <thead><tr><th>Telegram</th><th>Ulangan</th><th></th></tr></thead>
+    <tbody>
+    {% for l in parent_links %}
+      <tr><td>{{ l.tg_name or 'Ota-ona' }}</td><td>{{ l.created_at|string|truncate(16, True, '') }}</td>
+        <td><form method="post" action="{{ url_for('student_parent_unlink', sid=student.id, lid=l.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">O'chirish</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>Hali hech kim ulanmagan.</p>{% endif %}
+  {% if parent_link %}
+  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;">
+    <div style="width:140px;background:#fff;padding:6px;border-radius:8px;">{{ qr_svg(parent_link.url)|safe }}</div>
+    <div><p style="margin:0 0 6px;">Ota-onaga yuboring yoki QR kodni skanerlatib bering:</p>
+      <input readonly value="{{ parent_link.url }}" style="width:min(420px,100%);" onclick="this.select()">
+      <p style="margin:6px 0 0;font-size:12px;opacity:.75;">Havola bir marta ishlaydi, 30 kun amal qiladi.</p></div>
+  </div>
+  {% else %}
+  <form method="post" action="{{ url_for('student_parent_link', sid=student.id) }}" style="margin-top:10px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn primary">Ota-ona uchun havola va QR</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="card">
   <h2>📆 Bo'lib to'lash grafigi (Shartnoma to'lovlari)</h2>
   <form method="post" action="{{ url_for('installment_add', sid=student.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">

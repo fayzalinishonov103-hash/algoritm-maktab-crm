@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Ota-ona boti{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<div class="head-row"><h1>Ota-onalar uchun Telegram bot</h1></div>
+<div class="grid-4">
+  <div class="kpi"><div class="lbl">Bot</div><div class="val" style="font-size:18px;">{{ '@' ~ username if username else ('Token bor, ulanmagan' if has_token else "Ulanmagan") }}</div></div>
+  <div class="kpi"><div class="lbl">Ulangan o'quvchilar</div><div class="val">{{ stats.linked }}<span style="font-size:14px;opacity:.6;"> / {{ stats.active }}</span></div><div class="sub">{{ stats.chats }} ta ota-ona</div></div>
+  <div class="kpi"><div class="lbl">30 kunda yuborildi</div><div class="val">{{ stats.msgs.get('sent', 0) }}</div><div class="sub">navbatda {{ stats.msgs.get('pending', 0) }}, xato {{ stats.msgs.get('failed', 0) }}</div></div>
+</div>
+<div class="card">
+  <h2>Ulash</h2>
+  <ol style="margin-top:0;">
+    <li>Telegram'da <b>@BotFather</b> ga <code>/newbot</code> yozing, nom bering va tokenni oling.</li>
+    <li>Tokenni pastga kiriting va «Saqlash va ulash» ni bosing.</li>
+    <li>O'quvchi sahifasida yoki guruhdagi «Ota-onalar QR» varag'ida havolani ota-onaga bering.</li>
+  </ol>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save">
+    <div class="fg"><label>Bot tokeni {% if has_token %}(saqlangan; almashtirish uchun yangisini kiriting){% endif %}</label>
+      <input name="telegram_bot_token" type="password" autocomplete="off" placeholder="123456:ABC..."></div>
+    <h2 style="margin-top:18px;">Avtomatik xabarlar</h2>
+    {% for key, label in [('tg_parent_absent', "Darsga kelmadi yoki kechikdi"), ('tg_parent_payment', "To'lov qabul qilindi (chek)"), ('tg_parent_charge', "Oylik to'lov hisoblandi"), ('tg_parent_debt', "Qarz eslatmasi"), ('tg_parent_grade', "Yangi baho qo'yildi")] %}
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0;"><input type="checkbox" name="{{ key }}" value="1" style="width:auto;" {{ 'checked' if st.get(key) == '1' }}> {{ label }}</label>
+    {% endfor %}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px;">
+      <div class="fg"><label>"Kelmadi" xabarini necha daqiqa kutib yuborish (ustoz xatoni tuzatishi uchun)</label><input name="tg_absent_delay_min" type="number" min="0" max="240" value="{{ st.tg_absent_delay_min }}"></div>
+      <div class="fg"><label>Qarz eslatmasi necha kunda bir</label><input name="tg_debt_every_days" type="number" min="1" max="60" value="{{ st.tg_debt_every_days }}"></div>
+      <div class="fg"><label>Qarz eslatmasi soati (0–23)</label><input name="tg_debt_hour" type="number" min="0" max="23" value="{{ st.tg_debt_hour }}"></div>
+    </div>
+    <button class="btn primary">Saqlash{{ ' va ulash' }}</button>
+  </form>
+  {% if has_token %}
+  <form method="post" style="margin-top:10px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="connect">
+    <button class="btn">Qayta ulash</button>
+  </form>
+  {% endif %}
+</div>
+{% if failed %}
+<div class="card">
+  <h2>Yuborilmagan xabarlar</h2>
+  <table><thead><tr><th>Sana</th><th>O'quvchi</th><th>Sabab</th></tr></thead>
+  <tbody>{% for f in failed %}<tr><td>{{ f.created_at|string|truncate(16, True, '') }}</td><td>{{ f.full_name or '—' }}</td><td>{{ f.error }}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
+{% endblock %}

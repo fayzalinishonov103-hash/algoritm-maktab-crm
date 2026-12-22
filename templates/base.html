@@ -48,7 +48,7 @@
 
         {% if role == 'admin' %}
         <div class="msec">Tizim</div>
-        <a class="{{ 'on' if ep in ['settings_page', 'branches_page', 'users', 'audit', 'backup', 'subscription_info'] }}" href="{{ url_for('settings_page') }}"><span class="nav-ico">🛡️</span>Sozlamalar</a>
+        <a class="{{ 'on' if ep in ['settings_page', 'branches_page', 'users', 'audit', 'backup', 'subscription_info', 'telegram_bot_settings'] }}" href="{{ url_for('settings_page') }}"><span class="nav-ico">🛡️</span>Sozlamalar</a>
         {% endif %}
       {% endif %}
     </nav>

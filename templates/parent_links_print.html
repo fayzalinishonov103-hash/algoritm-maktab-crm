@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>{{ group.name }}: ota-onalar uchun havolalar</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; color: #111; }
+  .bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  .c { border:1px dashed #999; border-radius:8px; padding:10px; text-align:center; break-inside:avoid; }
+  .c svg { width:130px; height:130px; }
+  .n { font-weight:700; margin-top:4px; } .s { font-size:11px; color:#555; }
+  @media print { .bar button, .bar a { display:none; } body { margin:0; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div><b>{{ site.school_name }}</b>, guruh «{{ group.name }}»: ota-onalar Telegram boti</div>
+  <div><button onclick="window.print()">Chop etish</button> <a href="{{ url_for('group_view', gid=group.id) }}">Orqaga</a></div>
+</div>
+<div class="grid">
+  {% for c in cards %}
+  <div class="c">
+    {{ qr_svg(c.url)|safe }}
+    <div class="n">{{ c.full_name }}</div>
+    <div class="s">Telefon kamerasi bilan skanerlang va «Start» ni bosing. {{ days }} kun amal qiladi.{% if c.linked %} Allaqachon {{ c.linked }} ta ota-ona ulangan.{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+</body>
+</html>
