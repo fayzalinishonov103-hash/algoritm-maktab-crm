@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Ketish xavfi — {{ site.school_name }}{% endblock %}
+{% block title %}Ketib qolishi mumkin — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
-  <h1>Ketish xavfi bor o'quvchilar</h1>
+  <div><h1>Ketib qolishi mumkin bo'lganlar</h1><p class="hint">Ko'p dars qoldirgan yoki qarzi yig'ilgan o'quvchilar. Ketmasidan oldin qo'ng'iroq qiling.</p></div>
 </div>
 <div class="grid-4">
   <div class="kpi"><div class="lbl">Xavf ostida</div><div class="val">{{ total }} nafar</div></div>
@@ -15,7 +15,7 @@
 </div>
 <div class="card">
   {% if rows %}
-  <table>
+  <table class="stack">
     <thead><tr><th>O'quvchi</th><th>Xavf</th><th>Sabablari</th><th>Aloqa</th></tr></thead>
     <tbody>
     {% for r in rows %}

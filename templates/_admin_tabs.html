@@ -1,12 +1,12 @@
 {% set ep = request.endpoint or '' %}
-<div class="subtabs">
-  <a class="{{ 'on' if ep == 'settings_page' }}" href="{{ url_for('settings_page') }}">{{ icon('settings') }} Maktab sozlamalari</a>
-  <a class="{{ 'on' if ep == 'branches_page' }}" href="{{ url_for('branches_page') }}">{{ icon('building-2') }} Filiallar va xonalar</a>
-  <a class="{{ 'on' if ep == 'users' }}" href="{{ url_for('users') }}">{{ icon('shield-check') }} Xodimlar</a>
-  <a class="{{ 'on' if ep == 'audit' }}" href="{{ url_for('audit') }}">{{ icon('file-clock') }} Audit jurnal</a>
-  <a class="{{ 'on' if ep == 'telegram_bot_settings' }}" href="{{ url_for('telegram_bot_settings') }}">{{ icon('send') }} Ota-ona boti</a>
-  <a class="{{ 'on' if ep == 'evening_report' }}" href="{{ url_for('evening_report') }}">{{ icon('moon') }} Kechki hisobot</a>
-  <a class="{{ 'on' if ep == 'backup' }}" href="{{ url_for('backup') }}">{{ icon('cloud-upload') }} Zaxira nusxa</a>
-  {% if not tenant %}<a class="{{ 'on' if ep == 'product_requests' }}" href="{{ url_for('product_requests') }}">{{ icon('inbox') }} Arizalar</a>{% endif %}
-  {% if tenant %}<a class="{{ 'on' if ep == 'subscription_info' }}" href="{{ url_for('subscription_info') }}">{{ icon('credit-card') }} Obuna</a>{% endif %}
+{% set extra = [('evening_report', 'moon', 'Kechki hisobot'), ('backup', 'cloud-upload', 'Zaxira nusxa'), ('audit', 'file-clock', "Kim nimani o'zgartirdi")] %}
+{% if tenant %}{% set extra = extra + [('subscription_info', 'credit-card', 'Obuna')] %}{% else %}{% set extra = extra + [('product_requests', 'inbox', 'Arizalar')] %}{% endif %}
+<div class="tabline">
+  <div class="subtabs">
+    <a class="{{ 'on' if ep == 'settings_page' }}" href="{{ url_for('settings_page') }}">{{ icon('settings') }} Markaz haqida</a>
+    <a class="{{ 'on' if ep == 'users' }}" href="{{ url_for('users') }}">{{ icon('shield-check') }} Xodimlar</a>
+    <a class="{{ 'on' if ep == 'branches_page' }}" href="{{ url_for('branches_page') }}">{{ icon('building-2') }} Filial va xonalar</a>
+    <a class="{{ 'on' if ep == 'telegram_bot_settings' }}" href="{{ url_for('telegram_bot_settings') }}">{{ icon('send') }} Ota-onalar boti</a>
+  </div>
+  {% include "_tabs_more.html" %}
 </div>

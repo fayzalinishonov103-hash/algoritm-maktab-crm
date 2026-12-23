@@ -3,13 +3,14 @@
 {% block content %}
 {% include "_finance_tabs.html" %}
 <h1>Xarajatlar</h1>
+<p class="hint">Ijara, reklama, jihoz va boshqa chiqimlar. Ustozlar maoshi bu yerga yozilmaydi: u «Ustozlar va maosh»da.</p>
 <div class="card">
   <h2>{{ icon('plus') }} Yangi xarajat</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-grid">
       <div class="fg">
-        <label>Kategoriya</label>
+        <label>Nimaga</label>
         <select name="category">{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select>
       </div>
       <div class="fg"><label>Summa (so'm) *</label><input type="number" name="amount" required min="1000"></div>
@@ -19,13 +20,13 @@
         <select name="branch_id"><option value="">Umumiy</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select>
       </div>
     </div>
-    <div class="fg"><label>Tavsif</label><input name="description" placeholder="Izoh..."></div>
+    <div class="fg"><label>Izoh</label><input name="description" placeholder="Izoh..."></div>
     <button class="btn primary">Saqlash</button>
   </form>
 </div>
 <div class="card">
-  <table>
-    <thead><tr><th>Sana</th><th>Kategoriya</th><th>Filial</th><th>Summa</th><th>Tavsif</th><th>Amal</th></tr></thead>
+  <table class="stack">
+    <thead><tr><th>Sana</th><th>Nimaga</th><th>Filial</th><th>Summa</th><th>Izoh</th><th></th></tr></thead>
     <tbody>
       {% for e in expenses %}
       <tr>
@@ -41,6 +42,8 @@
           </form>
         </td>
       </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty">Hali xarajat yozilmagan. Birinchisini yuqoridagi oynaga kiriting.</td></tr>
       {% endfor %}
     </tbody>
   </table>

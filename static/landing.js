@@ -20,46 +20,58 @@
     rolls.set(el, requestAnimationFrame(step));
   }
 
-  /* 1. Voksel hikoyasi: sahifa surilishi shakllarni almashtiradi */
-  const story = $('#bosh'), caps = $$('.cap'), ticks = $$('.ticks i'), bar = $('#bar'), dayCount = $('#dayCount');
-  let vox = null;
+  /* 1. Bosh qism: kublar belgidan boshlab uch ishni navbat bilan ko'rsatadi. Bosilsa, o'sha ishda to'xtaydi */
+  const hero = $('#bosh'), bar = $('#bar'), trio = $$('#trio button');
+  let vox = null, at = 0, turn = 0, stay = false;
   try {
     vox = window.EduVoxels && EduVoxels($('#voxels'), {
-      shapes: motion ? ['belgi', 'tarqoq', 'kalendar', 'ustunlar', 'xabar'] : ['belgi'],
-      place: (p, asp) => {
-        const chaos = Math.max(0, 1 - Math.abs(p - 1));
-        if (asp > 1) return { x: 0.46 - chaos * 0.2, y: 0.0, zoom: Math.min(2.55, 1.5 * asp) + chaos * 0.5 };
-        return { x: 0, y: 0.42 - chaos * 0.1 - clamp(p - 1, 0, 1) * 0.12, zoom: Math.min(3.0 * asp, 1.75) + chaos * 0.6 };
-      },
+      shapes: motion ? ['belgi', 'kalendar', 'ustunlar', 'xabar', 'kalendar'] : ['belgi'],
+      place: (p, asp) => (innerWidth > 800 ? { x: 0.47, y: 0.12, zoom: Math.min(2.3, 1.36 * asp) } : { x: 0, y: 0, zoom: Math.min(2.6 * asp, 3) }),
     });
   } catch (e) { $('#voxels').classList.add('no-gl'); }
+  function glide(from, to, done) {
+    const t0 = performance.now(), my = ++turn;
+    const step = (t) => {
+      if (my !== turn) return;
+      const k = clamp((t - t0) / 1300, 0, 1);
+      if (vox) vox.go(from + (to - from) * (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2));
+      if (k < 1) requestAnimationFrame(step); else if (done) done();
+    };
+    requestAnimationFrame(step);
+  }
+  function scene(n) {
+    trio.forEach((b, i) => { b.classList.toggle('on', i === n - 1); b.setAttribute('aria-pressed', i === n - 1); });
+    hero.classList.toggle('play', !stay);
+    // Oxirgisidan birinchisiga o'tishda orqaga aylanmasin: birinchi shakl ro'yxat oxirida ham bor
+    if (at === 3 && n === 1) glide(3, 4, () => { if (vox) vox.jump(1); }); else { if (at === 0 && vox) vox.jump(n - 1); glide(at === 0 ? n - 1 : at, n); }
+    at = n;
+  }
+  if (motion) {
+    let left = 0;
+    trio.forEach((b, i) => {
+      b.addEventListener('click', () => { stay = true; if (at !== i + 1) scene(i + 1); else hero.classList.remove('play'); });
+      // Vaqtni CSS chizig'i o'lchaydi: ekranda ko'rinmasa yoki sahifa yopiq bo'lsa u ham to'xtaydi
+      $('i', b).addEventListener('animationend', () => { if (!stay) scene((at % 3) + 1); });
+    });
+    left = setTimeout(() => { if (!at) scene(1); }, 4200);
+    trio.forEach((b) => b.addEventListener('click', () => clearTimeout(left), { once: true }));
+    new IntersectionObserver((e) => hero.classList.toggle('away', !e[0].isIntersecting)).observe(hero);
+  }
 
-  const tilt = $('#tilt'), frame = $('#shot'), steps = $('#steps'), main = $('#asosiy');
-  let cur = 0, queued = false;
+  const tilt = $('#tilt'), frame = $('#shot'), steps = $('#steps');
+  let queued = false;
   function onScroll() {
     queued = false;
     const vh = innerHeight;
-    bar.classList.toggle('solid', main.getBoundingClientRect().top < 60);
+    bar.classList.toggle('solid', scrollY > 24);
     if (!motion) return;
-    const r = story.getBoundingClientRect(), last = caps.length - 1;
-    if (r.bottom > -50) {
-      const p = clamp(-r.top / (r.height - vh * 1.15), 0, 1) * last;
-      const i = Math.min(Math.floor(p), last - 1), f = p - i, e = clamp((f - 0.22) / 0.56, 0, 1);
-      if (vox) vox.go(i + e);
-      story.style.setProperty('--scrim', Math.max(0, 1 - Math.abs(p - 1) * 1.3).toFixed(2));
-      const on = Math.round(p);
-      if (on !== cur) { cur = on; caps.forEach((c, k) => { c.classList.toggle('on', k === cur); c.classList.toggle('gone', k < cur); }); }
-      ticks.forEach((t, k) => t.style.setProperty('--p', clamp(p - k + 0.5, 0, 1)));
-      const d = clamp((p - 1.45) / 0.45, 0, 1);
-      dayCount.firstChild.nodeValue = money(950000 - 475000 * (1 - Math.pow(1 - d, 3))) + ' ';
-    }
     const t = tilt.getBoundingClientRect();
     if (t.top < vh && t.bottom > 0) frame.style.setProperty('--k', clamp((vh - t.top) / (vh * 0.72), 0, 1).toFixed(3));
     const s = steps.getBoundingClientRect();
     if (s.top < vh && s.bottom > 0) {
       const k = clamp((vh * 0.86 - s.top) / (vh * 0.5), 0, 1);
       steps.style.setProperty('--k', k.toFixed(3));
-      $$('li', steps).forEach((li, n) => li.classList.toggle('in', k > n / 4 + 0.03));
+      $$('li', steps).forEach((li, n) => li.classList.toggle('in', k > n / 3 + 0.03));
     }
   }
   const ask = () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } };
@@ -75,11 +87,6 @@
       if (n) { n.dataset.now = 0; n.textContent = '0'; setTimeout(() => roll(n, Number(n.dataset.count), 1100), 550); }
     }), { threshold: 0.18, rootMargin: '0px 0px -6% 0px' });
     $$('.rise, .stagger, [data-scene], .word').forEach((el) => io.observe(el));
-    const lg = new IntersectionObserver((es) => {
-      if (!es[0].isIntersecting) return;
-      lg.disconnect(); $$('#ledger .r').forEach((r, i) => setTimeout(() => r.classList.add('in'), 200 + i * 330));
-    }, { threshold: 0.3 });
-    lg.observe($('#ledger'));
   }
 
   /* 3. Segmentli tugma: oq plashka tanlangan joyga suriladi */
@@ -98,30 +105,17 @@
   }
 
   /* 4. Kalkulyator: finance.prorate bilan bir xil formula */
-  const st = { fee: 950000, disc: 0, day: 16, paid: false }, days = $('#days'), slip = $('#slip'), pay = $('#pay');
+  const FEE = 950000, days = $('#days');
   for (let i = 1; i <= 30; i++) { const c = document.createElement('i'); c.textContent = i; days.append(c); }
-  function row(text, amount, fresh) {
-    const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('b');
-    a.textContent = text; b.textContent = (amount < 0 ? '−' : amount > 0 ? '+' : '') + money(Math.abs(amount)); b.className = amount < 0 ? 'neg' : 'pos';
-    if (fresh) d.className = 'new';
-    d.append(a, b); return d;
+  function calc(day) {
+    const n = 31 - day;
+    $$('i', days).forEach((c, i) => { c.classList.toggle('on', i + 1 >= day); c.style.setProperty('--d', Math.abs(i + 1 - day)); });
+    $('#dayLbl').textContent = day + '-sentabr';
+    $('#why').textContent = `Kurs oyiga ${money(FEE)} so'm, 30 kundan ${n} kuni`;
+    roll($('#sum'), Math.round((FEE * n) / 30));
   }
-  function calc(fresh) {
-    const n = 31 - st.day, sum = Math.round((st.fee * (1 - st.disc / 100) * n) / 30);
-    $$('i', days).forEach((c, i) => { c.classList.toggle('on', i + 1 >= st.day); c.style.setProperty('--d', Math.abs(i + 1 - st.day)); });
-    $('#dayLbl').textContent = st.day + '-sentabr';
-    $('#why').textContent = `${money(st.fee)} so'm${st.disc ? ` − ${st.disc}%` : ''} × ${n} / 30 kun`;
-    roll($('#sum'), sum);
-    const rows = [row(`Sentabr oyi, ${n}/30 kun`, -sum, fresh === 'all')];
-    if (st.paid) rows.push(row("To'lov, Click", sum, fresh === 'pay'));
-    rows.push(row('Balans', st.paid ? 0 : -sum, fresh === 'pay'));
-    slip.replaceChildren(...rows);
-    pay.textContent = st.paid ? 'Qaytadan boshlash' : "To'lovni qabul qilish";
-  }
-  $('#day').addEventListener('input', (e) => { st.day = Number(e.target.value); st.paid = false; calc(); });
-  $$('#calc .seg').forEach((s) => seg(s, (b) => { st[s.dataset.k] = Number(b.dataset.v); st.paid = false; calc('all'); }));
-  pay.addEventListener('click', () => { st.paid = !st.paid; calc(st.paid ? 'pay' : 'all'); });
-  calc();
+  $('#day').addEventListener('input', (e) => calc(Number(e.target.value)));
+  calc(16);
 
   /* 5. Narxlar: oylik / yillik */
   seg($('#period'), (b) => {

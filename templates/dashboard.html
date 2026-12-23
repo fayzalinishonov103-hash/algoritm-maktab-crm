@@ -1,64 +1,96 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}Bosh sahifa — {{ site.school_name }}{% endblock %}
 {% block content %}
+{% set r = session.user.role %}
+{% set office = r in ['admin', 'manager', 'receptionist'] %}
 
-<div class="head-row">
-  <h1>Bosh sahifa</h1>
-  <a class="btn primary" href="{{ url_for('payments') }}">{{ icon('plus') }} To'lov qabul qilish</a>
+{% include "_tour_ask.html" %}
+<h1>Nima qilamiz?</h1>
+
+<div class="acts-big">
+  <a class="main" href="{{ url_for('payments', yangi=1) }}">{{ icon('wallet') }}<b>To'lov olish</b><small>Chek o'zi tayyor bo'ladi</small></a>
+  {% if office %}
+  <a href="{{ url_for('students', yangi=1) }}">{{ icon('user-plus') }}<b>O'quvchi qo'shish</b><small>Ismi, telefoni, guruhi</small></a>
+  <a href="{{ url_for('attendance_center') }}">{{ icon('calendar-check') }}<b>Davomat</b><small>Bugun kim keldi, kim kelmadi</small></a>
+  <a href="{{ url_for('lead_add') }}">{{ icon('phone') }}<b>Murojaat yozish</b><small>Kursga qiziqib qo'ng'iroq qilganlar</small></a>
+  {% else %}
+  <a href="{{ url_for('overdue') }}">{{ icon('hourglass') }}<b>Qarzdorlar</b><small>Kimga qo'ng'iroq qilish kerak</small></a>
+  <a href="{{ url_for('expenses') }}">{{ icon('trending-down') }}<b>Xarajat yozish</b><small>Ijara, reklama, jihoz</small></a>
+  <a href="{{ url_for('teachers') }}">{{ icon('presentation') }}<b>Ustozlar maoshi</b><small>Kimga qancha to'lanadi</small></a>
+  {% endif %}
+</div>
+
+{% if setup %}
+<section class="card setup">
+  <h2>Ishni boshlash: {{ setup | selectattr('done') | list | length }} / {{ setup | length }} tayyor</h2>
+  <ol>
+    {% set ns = namespace(next=true) %}
+    {% for x in setup %}
+    <li class="{{ 'done' if x.done else ('next' if ns.next) }}">
+      <i>{{ icon('check') if x.done else loop.index }}</i>
+      <div><b>{{ x.title }}</b><small>{{ x.text }}</small></div>
+      {% if not x.done %}<a class="btn {{ 'primary' if ns.next }}" href="{{ x.url }}">Boshlash</a>{% set ns.next = false %}{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card todo">
+    <h2>Bugun e'tibor bering</h2>
+    {% if debtors_count %}
+    <a href="{{ url_for('overdue') }}"><span class="n bad">{{ debtors_count }}</span><span><b>o'quvchining qarzi bor</b><small>Jami {{ total_debt | money }} so'm. Qo'ng'iroq qiling.</small></span>{{ icon('chevron-right') }}</a>
+    {% endif %}
+    {% if office and new_leads %}
+    <a href="{{ url_for('leads') }}"><span class="n info">{{ new_leads }}</span><span><b>murojaat javob kutmoqda</b><small>Kursga yozilmoqchi bo'lganlar</small></span>{{ icon('chevron-right') }}</a>
+    {% endif %}
+    {% if office and risk_high %}
+    <a href="{{ url_for('risk_page', daraja='yuqori') }}"><span class="n warn">{{ risk_high }}</span><span><b>o'quvchi ketib qolishi mumkin</b><small>Ko'p dars qoldirgan yoki qarzi yig'ilgan</small></span>{{ icon('chevron-right') }}</a>
+    {% endif %}
+    {% if not debtors_count and not (office and (new_leads or risk_high)) %}
+    {{ empty('circle-check', 'Hammasi joyida', "Qarzdor ham, javobsiz murojaat ham yo'q.") }}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="head-row" style="margin-bottom:8px;">
+      <h2 style="margin:0;">Bugungi darslar</h2>
+      <a class="btn sm" href="{{ url_for('schedule_page') }}">Hafta jadvali</a>
+    </div>
+    {% for l in today_lessons %}
+    <div class="lesson">
+      <time>{{ l.start_time }}<small>{{ l.end_time }}</small></time>
+      <div><a href="{{ url_for('group_view', gid=l.group_id) }}">{{ l.group_name }}</a><small>{{ l.teacher_name or 'Ustoz belgilanmagan' }}</small></div>
+      <span class="badge">{{ l.room_name or 'Xonasiz' }}</span>
+    </div>
+    {% else %}
+    {{ empty('calendar-days', "Bugun dars yo'q") }}
+    {% endfor %}
+  </div>
 </div>
 
 <section class="dash-hero">
   <div>
-    <div class="lbl">Shu oydagi tushum</div>
+    <div class="lbl">Shu oy tushgan pul</div>
     <div class="hero-sum"><span data-count="{{ month_income|int }}">{{ month_income | money }}</span> <small>so'm</small></div>
     <div class="goal" style="--v:{{ [[collection_pct, 0]|max, 100]|min }}%"><i></i></div>
-    <div class="goal-txt"><span>Rejaning <b>{{ collection_pct }}%</b> yig'ildi</span><span>Reja: <b>{{ expected_monthly | money }}</b> so'm</span></div>
+    <div class="goal-txt"><span>Kutilgan pulning <b>{{ collection_pct }}%</b> yig'ildi</span><span>Kutilgan: <b>{{ expected_monthly | money }}</b> so'm</span></div>
   </div>
   <div class="hero-side">
     <div><span>Bugun tushdi</span><b>{{ today_income | money }} so'm</b></div>
-    <div><span>Shu oy xarajati</span><b>{{ month_expenses | money }} so'm</b></div>
-    <div><span>Qarzdorlik</span><b>{{ total_debt | money }} so'm</b></div>
+    <div><span>Shu oy sarflandi</span><b>{{ month_expenses | money }} so'm</b></div>
+    <div><span>O'qiyotganlar</span><b>{{ students_count }} o'quvchi, {{ groups_count }} guruh</b></div>
   </div>
 </section>
 
-<div class="quick">
-  <a href="{{ url_for('student_add') }}">{{ icon('user-plus') }}Yangi o'quvchi</a>
-  <a href="{{ url_for('attendance_center') }}">{{ icon('calendar-check') }}Davomat</a>
-  <a href="{{ url_for('schedule_page') }}">{{ icon('calendar-days') }}Dars jadvali</a>
-  <a href="{{ url_for('profit') }}">{{ icon('trending-up') }}Foyda hisoboti</a>
-  <a href="{{ url_for('assistant_page') }}">{{ icon('sparkles') }}AI yordamchi</a>
-  <button type="button" data-install-app hidden>{{ icon('smartphone') }}Telefonga o'rnatish</button>
-</div>
-
-<div class="bento-kpis">
-  <a class="bkpi" href="{{ url_for('students') }}">
-    <div class="bkpi-head">Faol o'quvchilar {{ icon('arrow-up-right') }}</div>
-    <div class="bkpi-num" data-count="{{ students_count }}">{{ students_count }}</div>
-    <div class="bkpi-sub">{{ groups_count }} guruh, {{ teachers_count }} ustoz</div>
-  </a>
-  <a class="bkpi" href="{{ url_for('overdue') }}">
-    <div class="bkpi-head">Qarzdorlar {{ icon('arrow-up-right') }}</div>
-    <div class="bkpi-num" style="color:var(--red);" data-count="{{ debtors_count }}">{{ debtors_count }}</div>
-    <div class="bkpi-sub">Qo'ng'iroqlar ro'yxati</div>
-  </a>
-  <a class="bkpi" href="{{ url_for('leads') }}">
-    <div class="bkpi-head">Yangi lidlar {{ icon('arrow-up-right') }}</div>
-    <div class="bkpi-num" data-count="{{ new_leads }}">{{ new_leads }}</div>
-    <div class="bkpi-sub">Javob kutmoqda</div>
-  </a>
-  <a class="bkpi" href="{{ url_for('risk_page', daraja='yuqori') }}">
-    <div class="bkpi-head">Ketish xavfi {{ icon('arrow-up-right') }}</div>
-    <div class="bkpi-num" data-count="{{ risk_high }}">{{ risk_high }}</div>
-    <div class="bkpi-sub">Yuqori darajadagi o'quvchi</div>
-  </a>
-</div>
-
 <div class="grid-2">
   <div class="card">
-    <h2>Tushum va xarajat, oylar bo'yicha</h2>
+    <h2>Oylar bo'yicha pul</h2>
     <div class="chart-grid">
       {% for c in monthly_chart %}
-      <div class="chart-col" style="--i:{{ loop.index0 }}" data-tip="Tushum {{ c.income | money }} so'm&#10;Xarajat {{ c.expense | money }} so'm">
+      <div class="chart-col" style="--i:{{ loop.index0 }}" data-tip="Tushdi {{ c.income | money }} so'm&#10;Sarflandi {{ c.expense | money }} so'm">
         <div class="chart-pair">
           <div class="bar-in" style="height:{{ [c.pct_in, 2]|max }}%;"></div>
           <div class="bar-exp" style="height:{{ [c.pct_exp, 2]|max }}%;"></div>
@@ -68,13 +100,13 @@
       {% endfor %}
     </div>
     <div class="chart-legend">
-      <span><span class="dot" style="background:#2563eb;"></span>Tushum</span>
-      <span><span class="dot bar-exp" style="min-height:0;border-radius:4px;animation:none;"></span>Xarajat</span>
+      <span><span class="dot" style="background:#2563eb;"></span>Tushdi</span>
+      <span><span class="dot bar-exp" style="min-height:0;border-radius:4px;animation:none;"></span>Sarflandi</span>
     </div>
   </div>
 
   <div class="card">
-    <h2>To'lov usullari</h2>
+    <h2>Qanday to'lashadi</h2>
     {% if method_donut %}
     <div class="donut-wrap">
       <svg width="168" height="168" viewBox="0 0 110 110" style="transform:rotate(-90deg);flex-shrink:0;">
@@ -94,53 +126,12 @@
       </div>
     </div>
     {% else %}
-    <p class="empty">Hali to'lovlar mavjud emas.</p>
+    <p class="empty">Birinchi to'lovdan keyin shu yerda ko'rinadi.</p>
     {% endif %}
   </div>
 </div>
 
-<div class="grid-2">
-  <div class="card">
-    <div class="head-row" style="margin-bottom:8px;">
-      <h2 style="margin:0;">Bugungi darslar</h2>
-      <a class="btn sm" href="{{ url_for('schedule_page') }}">To'liq jadval</a>
-    </div>
-    {% if today_lessons %}
-    {% for l in today_lessons %}
-    <div class="lesson">
-      <time>{{ l.start_time }}<small>{{ l.end_time }}</small></time>
-      <div><a href="{{ url_for('group_view', gid=l.group_id) }}">{{ l.group_name }}</a><small>{{ l.teacher_name or 'Ustoz belgilanmagan' }}</small></div>
-      <span class="badge">{{ l.room_name or 'Xonasiz' }}</span>
-    </div>
-    {% endfor %}
-    {% else %}
-    <p class="empty">Bugun rejalashtirilgan darslar yo'q.</p>
-    {% endif %}
-  </div>
-
-  <div class="card">
-    <div class="head-row" style="margin-bottom:8px;">
-      <h2 style="margin:0;">Eng katta qarzlar</h2>
-      <a class="btn sm" href="{{ url_for('overdue') }}">Barchasi</a>
-    </div>
-    {% if debtors %}
-    <table>
-      <thead><tr><th>O'quvchi</th><th>Telefon</th><th>Balans</th></tr></thead>
-      <tbody>
-        {% for d in debtors %}
-        <tr>
-          <td><a href="{{ url_for('student_view', sid=d.id) }}">{{ d.full_name }}</a></td>
-          <td class="nowrap">{% if d.phone %}<a class="tel" href="tel:{{ d.phone|replace(' ', '')|replace('-', '') }}">{{ d.phone }}</a>{% endif %}</td>
-          <td><span class="badge bad">{{ d.balance | money }} so'm</span></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p class="empty">Qarzdorlar yo'q.</p>
-    {% endif %}
-  </div>
-</div>
+<button type="button" class="btn" data-install-app hidden>{{ icon('smartphone') }} Telefonga o'rnatish</button>
 {% if ai_summary %}
 <div class="ai-box">
   <strong>{{ icon('sparkles') }} AI yordamchi xulosasi</strong>

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Soatbay Dars Jadvali — {{ site.school_name }}{% endblock %}
+{% block title %}Dars jadvali — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">Dars jadvali</h1>
-    <div style="color:var(--muted);font-size:13px;">Istalgan bo'sh katak ustiga bosing va o'sha soatga dars biriktiring (xona va o'qituvchi bandligi avtomatik tekshiriladi).</div>
+    <h1>Dars jadvali</h1>
+    {% if session.user.role in ['admin', 'manager'] %}<p class="hint">Dars qo'shish uchun bo'sh katakni bosing. Xona yoki ustoz band bo'lsa, tizim aytadi.</p>{% endif %}
   </div>
   {% if session.user.role in ['admin', 'manager'] %}
   <button class="btn primary" type="button" onclick="openSlotModal(1, '09:00', '10:00')">+ Dars qo'shish</button>

@@ -5,7 +5,7 @@
 <h1>Audit jurnal</h1>
 <div class="card">
   <table>
-    <thead><tr><th>Vaqt</th><th>Foydalanuvchi</th><th>Amal</th><th>Obyekt</th><th>Tafsilot</th><th>IP</th></tr></thead>
+    <thead><tr><th>Vaqt</th><th>Foydalanuvchi</th><th></th><th>Obyekt</th><th>Tafsilot</th><th>IP</th></tr></thead>
     <tbody>
       {% for l in logs %}
       <tr><td>{{ l.created_at }}</td><td>{{ l.username or 'Tizim' }}</td><td><code>{{ l.action }}</code></td><td>{{ l.entity_type }} #{{ l.entity_id or '' }}</td><td>{{ l.details }}</td><td>{{ l.ip_address }}</td></tr>

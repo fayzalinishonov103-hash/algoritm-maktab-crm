@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}CRM Vazifalar — {{ site.school_name }}{% endblock %}
+{% block title %}Vazifalar — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">Vazifalar</h1>
-    <div style="color:var(--muted);font-size:13px;">Lidlar, sinov darslari va qarzdorlar bo'yicha kunlik qo'ng'iroqlar va nazorat.</div>
+    <h1>Vazifalar</h1>
+    <p class="hint">Kim, qachon, nima qilishi kerak.</p>
   </div>
   <button type="button" class="btn primary" onclick="document.getElementById('taskModal').classList.add('open')">+ Yangi vazifa</button>
 </div>
@@ -17,8 +17,8 @@
 </div>
 
 <div class="card">
-  <table>
-    <thead><tr><th>Holat</th><th>Vazifa</th><th>Muddat</th><th>Muhimlik</th><th>Bog'langan</th><th>Mas'ul</th><th>Amal</th></tr></thead>
+  <table class="stack">
+    <thead><tr><th>Holat</th><th>Vazifa</th><th>Muddat</th><th>Muhimlik</th><th>Bog'langan</th><th>Mas'ul</th><th></th></tr></thead>
     <tbody>
       {% for t in tasks %}
       {% set is_late = (t.status == 'pending' and t.due_date|string < today_str) %}
@@ -79,7 +79,7 @@
           <select name="assigned_to">{% for u in staff %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select>
         </div>
         <div class="fg">
-          <label>Lidga bog'lash (ixtiyoriy)</label>
+          <label>Murojaatga bog'lash (ixtiyoriy)</label>
           <select name="lead_id"><option value="">—</option>{% for l in leads %}<option value="{{ l.id }}">{{ l.full_name }}</option>{% endfor %}</select>
         </div>
         <div class="fg">

@@ -13,15 +13,16 @@
   </div>
 </div>
 
+<details class="fold"><summary>Eshikda ismini yozib belgilash</summary>
 <div class="card" style="padding:14px 18px;">
   <form method="post" action="{{ url_for('attendance_checkin', gid=group.id) }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="lesson_date" value="{{ lesson_date }}">
-    <strong>{{ icon('zap') }} Tezkor Check-in:</strong>
     <input name="student_code" required placeholder="O'quvchi ID, ism yoki telefon..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:250px;background:var(--bg);color:var(--ink);">
     <button class="btn primary sm">Belgilash</button>
   </form>
 </div>
+</details>
 
 <div class="card" style="overflow-x:auto;">
   <div class="head-row" style="margin-bottom:10px;">
@@ -32,7 +33,7 @@
       <button class="btn sm">Ko'rish</button>
     </form>
   </div>
-  <p style="font-size:12px;color:var(--muted);margin-top:0;">Katakka 1 marta bosing: {{ icon('check') }} Keldi → {{ icon('x') }} Kelmadi → {{ icon('circle-alert') }} Sababli → {{ icon('clock') }} Kechikdi</p>
+  <p style="font-size:12px;color:var(--muted);margin-top:0;">Katakni bosing, har bosganda belgi almashadi: {{ icon('check') }} Keldi → {{ icon('x') }} Kelmadi → {{ icon('circle-alert') }} Sababli → {{ icon('clock') }} Kechikdi</p>
   <table>
     <thead>
       <tr>

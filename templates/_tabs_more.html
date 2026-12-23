@@ -1,0 +1,9 @@
+{% if extra %}
+{% set now = extra | selectattr(0, 'equalto', ep) | list %}
+<details class="pop{{ ' on' if now }}">
+  <summary>{{ now[0][2] if now else 'Yana' }} {{ icon('chevron-down') }}</summary>
+  <div class="pop-box">
+    {% for e, i, label in extra %}<a class="{{ 'on' if ep == e }}" href="{{ url_for(e) }}">{{ icon(i) }} {{ label }}</a>{% endfor %}
+  </div>
+</details>
+{% endif %}

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}O'qituvchilar va KPI Maosh — {{ site.school_name }}{% endblock %}
+{% from "_empty.html" import empty with context %}
+{% block title %}Ustozlar va maosh — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_academic_tabs.html" %}
 <div class="head-row">
-  <h1>O'qituvchilar va maosh</h1>
+  <h1>Ustozlar va maosh</h1>
   <form method="get" style="display:flex;gap:6px;align-items:center;">
     <label for="m" style="color:var(--muted);">Oy</label>
     <input id="m" type="month" name="month" value="{{ month }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
@@ -11,22 +12,20 @@
     <a class="btn" href="{{ url_for('rep_teachers', month=month) }}">{{ icon('download') }} Excel</a>
   </form>
   {% if session.user.role in ['admin', 'manager'] %}
-  <a class="btn primary" href="{{ url_for('teacher_add') }}">+ Yangi o'qituvchi</a>
+  <a class="btn primary" href="{{ url_for('teacher_add') }}">+ Yangi ustoz</a>
   {% endif %}
 </div>
 <div class="card">
-  <table>
+  {% if teachers %}
+  <table class="nums stack">
     <thead>
       <tr>
-        <th>O'qituvchi</th>
-        <th>Guruh / O'quvchi</th>
-        <th>Dars / Davomat</th>
-        <th>Asosiy ulush</th>
-        <th>Soatbay + KPI Bonus</th>
+        <th>Ustoz</th>
+        <th>Ishi</th>
         <th>Jami maosh</th>
-        <th>Shu oy to'langan</th>
-        <th>Qoldiq</th>
-        <th>Amal</th>
+        <th>Berildi</th>
+        <th>Berish kerak</th>
+        <th></th>
       </tr>
     </thead>
     <tbody>
@@ -38,22 +37,23 @@
             <div><a href="{{ url_for('teacher_view', tid=t.id) }}">{{ t.full_name }}</a><br><small style="color:var(--muted);">{{ t.specialty }}</small></div>
           </div>
         </td>
-        <td>{{ t.group_count }} guruh · {{ t.student_count }} o'quvchi</td>
-        <td>{{ t.lessons_count }} dars · <span class="badge {{ 'ok' if t.att_rate >= 85 else 'warn' }}">{{ t.att_rate|round|int }}%</span></td>
-        <td>{{ t.monthly_salary | money }} <small>({{ t.salary_percent|int }}%)</small></td>
-        <td>{{ (t.hourly_bonus + t.kpi_bonus) | money }} so'm{% if t.kpi_bonus > 0 %} <span class="badge ok">+5% KPI</span>{% endif %}</td>
-        <td><strong style="color:var(--primary);">{{ t.kpi_total | money }} so'm</strong>{% if t.estimated %}<br><small style="color:var(--muted);" title="Bu oy uchun oylik hali hisoblanmagan: faol o'quvchilardan taxmin">taxminiy</small>{% endif %}</td>
+        <td>{{ t.group_count }} guruh, {{ t.student_count }} o'quvchi<br><small>{{ t.lessons_count }} dars{% if t.lessons_count %}, davomat {{ t.att_rate|round|int }}%{% endif %}</small></td>
+        <td><strong>{{ t.kpi_total | money }} so'm</strong>{% if t.estimated %} <small title="Bu oy uchun oylik hali hisoblanmagan: faol o'quvchilardan taxmin">taxminiy</small>{% endif %}<br>
+          <small>asosiy {{ t.monthly_salary | money }}{% if t.hourly_bonus + t.kpi_bonus > 0 %}, qo'shimcha {{ (t.hourly_bonus + t.kpi_bonus) | money }}{% endif %}</small></td>
         <td>{{ t.total_paid | money }} so'm</td>
         <td><strong>{{ t.remaining | money }} so'm</strong></td>
         <td class="acts-cell">
           <a class="btn sm" href="{{ url_for('teacher_view', tid=t.id, month=month) }}">To'lash</a>
           {% if session.user.role in ['admin', 'manager'] %}
-          <a class="btn sm" href="{{ url_for('teacher_edit', tid=t.id) }}">Tahrir</a>
+          <a class="btn sm" href="{{ url_for('teacher_edit', tid=t.id) }}">O'zgartirish</a>
           {% endif %}
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  {% else %}
+  {{ empty('presentation', "Hali ustoz yo'q", "Ustoz qo'shsangiz, maoshini tizim o'zi hisoblaydi.", url_for('teacher_add') if session.user.role in ['admin', 'manager'] else '', "Ustoz qo'shish") }}
+  {% endif %}
 </div>
 {% endblock %}

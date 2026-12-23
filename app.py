@@ -434,6 +434,15 @@ def money_filter(val):
         return "0"
 
 
+@app.template_filter("hisob")
+def account_state_filter(balance):
+    """O'quvchi hisobi oddiy gap bilan: manfiy son o'rniga "qarz"."""
+    val = round(float(balance or 0))
+    if val < 0:
+        return f"{money_filter(-val)} so'm qarz"
+    return f"{money_filter(val)} so'm oldindan" if val else "Qarzi yo'q"
+
+
 @app.template_filter("initials")
 def initials_filter(name):
     parts = (name or "A").strip().split()
@@ -454,6 +463,56 @@ def school_name():
 def new_receipt_no(refund=False):
     kind = "REF" if refund else config.RECEIPT_PREFIX
     return f"{kind}-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
+
+
+# Menyu bo'limlari: sahifa -> (nomi, telefondagi qisqa nomi, belgi, shu bo'limga kiradigan boshqa sahifalar)
+NAV_ITEMS = {
+    "dashboard": ("Bosh sahifa", "Bosh", "house", ()),
+    "my_groups": ("Mening guruhlarim", "Guruhlarim", "book-open", ("group_view", "attendance", "grades_page")),
+    "students": ("O'quvchilar", "O'quvchi", "graduation-cap", ("student_add", "student_view", "student_edit", "students_import")),
+    "groups": ("Guruhlar", "Guruhlar", "users", ("group_view", "group_add", "group_edit", "grades_page")),
+    "schedule_page": ("Dars jadvali", "Jadval", "calendar-days", ()),
+    "attendance_center": ("Davomat", "Davomat", "calendar-check", ("attendance",)),
+    "payments": ("To'lovlar", "To'lov", "wallet", ("receipt", "overdue", "cash", "expenses", "profit", "finance_insights",
+                                                   "month_close", "ledger_check", "branch_compare")),
+    "overdue": ("Qarzdorlar", "Qarzdor", "hourglass", ()),
+    "expenses": ("Xarajatlar", "Xarajat", "trending-down", ()),
+    "leads": ("Murojaatlar", "Murojaat", "phone", ("lead_add",)),
+    "teachers": ("Ustozlar va maosh", "Ustozlar", "presentation", ("teacher_view", "teacher_add", "teacher_edit",
+                                                                  "courses", "course_add", "course_edit")),
+    "tasks_page": ("Vazifalar", "Vazifa", "list-todo", ()),
+    "risk_page": ("Ketib qolishi mumkin", "Xavf", "triangle-alert", ()),
+    "reports": ("Hisobotlar", "Hisobot", "chart-column", ()),
+    "assistant_page": ("AI yordamchi", "AI", "sparkles", ()),
+    "settings_page": ("Sozlamalar", "Sozlama", "settings", ("branches_page", "users", "audit", "backup", "subscription_info",
+                                                          "telegram_bot_settings", "evening_report", "product_requests")),
+}
+_NAV_OFFICE = ("dashboard", "students", "groups", "schedule_page", "attendance_center", "payments", "leads", "teachers")
+# Lavozim -> (doim ko'rinadigan bo'limlar, "Yana" ichidagilar, telefondagi pastki qator). Faqat ruxsati bor sahifalar yoziladi.
+NAV_ROLES = {
+    "admin": (_NAV_OFFICE, ("tasks_page", "risk_page", "reports", "assistant_page", "settings_page"),
+              ("dashboard", "students", "attendance_center", "payments")),
+    "manager": (_NAV_OFFICE, ("tasks_page", "risk_page", "reports", "assistant_page"),
+                ("dashboard", "students", "attendance_center", "payments")),
+    "receptionist": (_NAV_OFFICE, ("tasks_page", "risk_page", "assistant_page"),
+                     ("dashboard", "students", "attendance_center", "payments")),
+    "accountant": (("dashboard", "payments", "overdue", "expenses", "teachers", "students"),
+                   ("groups", "schedule_page", "tasks_page", "reports", "assistant_page"),
+                   ("dashboard", "payments", "overdue", "students")),
+    "teacher": (("my_groups", "schedule_page", "risk_page"), (), ("my_groups", "schedule_page", "risk_page")),
+}
+
+
+def nav_menu(role, endpoint=""):
+    """Lavozimga mos menyu: main, more va dock ro'yxatlari, ochiq sahifaning bo'limi belgilangan."""
+    main, more, dock = NAV_ROLES.get(role, ((), (), ()))
+    shown = main + more
+    current = endpoint if endpoint in shown else next((k for k in shown if endpoint in NAV_ITEMS[k][3]), "")
+
+    def items(keys):
+        return [{"endpoint": k, "label": NAV_ITEMS[k][0], "short": NAV_ITEMS[k][1], "icon": NAV_ITEMS[k][2], "on": k == current}
+                for k in keys]
+    return {"main": items(main), "more": items(more), "dock": items(dock)}
 
 
 @app.context_processor
@@ -498,6 +557,7 @@ def inject_globals():
     return {
         "site": site,
         "role_label": config.ROLE_NAMES,
+        "nav": nav_menu((session.get("user") or {}).get("role"), request.endpoint or ""),
         "notif_count": notif_count,
         "csrf_token": get_csrf_token,
         "new_form_token": lambda: secrets.token_hex(16),
@@ -728,6 +788,27 @@ def profile():
 
 # ==================== DASHBOARD ====================
 
+def _setup_steps(role):
+    """Yangi ochilgan markaz uchun birinchi qadamlar. Hammasi bajarilgach bosh sahifada ko'rinmaydi."""
+    if role not in ("admin", "manager"):
+        return []
+    have = query(
+        "SELECT (SELECT COUNT(*) FROM courses) AS courses, (SELECT COUNT(*) FROM teachers) AS teachers, "
+        "(SELECT COUNT(*) FROM study_groups) AS study_groups, (SELECT COUNT(*) FROM students) AS students, "
+        "(SELECT COUNT(*) FROM payments) AS payments",
+        one=True,
+    )
+    steps = [
+        ("courses", "Kurs qo'shing", "Masalan: Ingliz tili, oyiga 500 000 so'm", url_for("course_add")),
+        ("teachers", "Ustoz qo'shing", "Ismi, telefoni va maosh turi", url_for("teacher_add")),
+        ("study_groups", "Guruh oching", "Kurs, ustoz, kunlar va vaqtni tanlaysiz", url_for("group_add")),
+        ("students", "O'quvchilarni kiriting", "Bittalab yoki Excel fayldan birdaniga", url_for("students")),
+        ("payments", "Birinchi to'lovni oling", "Chek o'zi tayyor bo'ladi", url_for("payments", yangi=1)),
+    ]
+    out = [{"title": t, "text": d, "url": u, "done": bool(have[k])} for k, t, d, u in steps]
+    return [] if all(x["done"] for x in out) else out
+
+
 @app.route("/")
 @login_required()
 def dashboard():
@@ -738,7 +819,6 @@ def dashboard():
     sbf_sql, sbf_params = branch_filter_sql("s")
     gbf_sql, gbf_params = branch_filter_sql("g")
     pay_sql, pay_params = student_branch_sql("student_id")
-    ppay_sql, ppay_params = student_branch_sql("p.student_id")
     students_count = query(f"SELECT COUNT(*) AS c FROM students WHERE status = 'active' {bf_sql}", bf_params, one=True)["c"]
     groups_count = query(f"SELECT COUNT(*) AS c FROM study_groups WHERE status = 'active' {bf_sql}", bf_params, one=True)["c"]
     teachers_count = query("SELECT COUNT(*) AS c FROM teachers WHERE is_active = 1", one=True)["c"]
@@ -762,17 +842,6 @@ def dashboard():
         one=True,
     )
 
-    recent_payments = query(
-        "SELECT p.*, s.full_name AS student_name, g.name AS group_name "
-        "FROM payments p JOIN students s ON s.id = p.student_id "
-        "LEFT JOIN study_groups g ON g.id = p.group_id WHERE 1=1 " + ppay_sql +
-        "ORDER BY p.id DESC LIMIT 8",
-        ppay_params,
-    )
-    debtors = query(
-        f"SELECT id, full_name, phone, balance FROM students s WHERE {finance.DEBTOR_WHERE} {bf_sql} ORDER BY balance ASC LIMIT 6",
-        bf_params,
-    )
     dow = date.today().isoweekday()
     today_lessons = query(
         "SELECT sc.*, g.name AS group_name, c.name AS course_name, t.full_name AS teacher_name, r.name AS room_name "
@@ -877,8 +946,7 @@ def dashboard():
         collection_pct=collection_pct,
         debtors_count=debtors_row["c"],
         total_debt=debtors_row["total_debt"],
-        recent_payments=recent_payments,
-        debtors=debtors,
+        setup=_setup_steps(session["user"]["role"]),
         today_lessons=today_lessons,
         ai_summary=ai_summary,
         monthly_chart=monthly_chart,
@@ -2975,7 +3043,7 @@ def lead_status(lid):
         execute("UPDATE leads SET status = %s WHERE id = %s", (st, lid))
         return jsonify({"ok": True, "status": st})
     execute("UPDATE leads SET status = %s WHERE id = %s", (request.form.get("status", "yangi"), lid))
-    flash("Lid holati yangilandi.", "success")
+    flash("Murojaat holati yangilandi.", "success")
     return redirect(url_for("leads"))
 
 
@@ -2998,7 +3066,7 @@ def lead_convert(lid):
         (lead["full_name"], lead["phone"], own_branch_id() or lead["branch_id"], lead["note"] or ""),
     )
     execute("UPDATE leads SET status = 'yozildi' WHERE id = %s", (lid,))
-    flash("Lid o'quvchilar ro'yxatiga o'tkazildi!", "success")
+    flash("O'quvchilar ro'yxatiga qo'shildi!", "success")
     return redirect(url_for("student_view", sid=sid))
 
 
@@ -3348,7 +3416,7 @@ def assistant_page():
         "WHERE g.status='active' GROUP BY g.id HAVING sc < 5"
     )
     if underfilled:
-        alerts.append({"level": "warn", "title": f"🧩 {len(underfilled)} ta guruhda o'quvchi kam (<5 nafar)", "desc": ", ".join(f"{g['name']} ({g['sc']}/{g['max_students']})" for g in underfilled), "url": url_for("leads"), "btn": "Lidlardan to'ldirish"})
+        alerts.append({"level": "warn", "title": f"🧩 {len(underfilled)} ta guruhda o'quvchi kam (<5 nafar)", "desc": ", ".join(f"{g['name']} ({g['sc']}/{g['max_students']})" for g in underfilled), "url": url_for("leads"), "btn": "Murojaatlardan to'ldirish"})
 
     stale_leads = query("SELECT COUNT(*) AS c FROM leads WHERE status IN ('yangi', 'kutilmoqda')", one=True)["c"]
     if stale_leads:
@@ -3554,16 +3622,11 @@ def api_quick_search():
     q = request.args.get("q", "").strip()
     role = session["user"].get("role")
     items = []
-    nav_links = [
-        {"icon": "house", "title": "Bosh sahifa", "sub": "Panel", "url": url_for("dashboard")},
-        {"icon": "graduation-cap", "title": "O'quvchilar", "sub": "Ro'yxat", "url": url_for("students")},
-        {"icon": "users", "title": "Guruhlar", "sub": "Guruhlar", "url": url_for("groups")},
-        {"icon": "calendar-days", "title": "Soatbay jadval", "sub": "Dars jadvali", "url": url_for("schedule_page")},
-        {"icon": "wallet", "title": "To'lovlar va Kassa", "sub": "Moliya", "url": url_for("payments")},
-        {"icon": "hourglass", "title": "Qarzdorlar", "sub": "Moliya", "url": url_for("overdue")},
-        {"icon": "target", "title": "Lidlar (Kanban)", "sub": "CRM", "url": url_for("leads")},
-        {"icon": "presentation", "title": "O'qituvchilar", "sub": "Akademik", "url": url_for("teachers")},
-    ]
+    menu = nav_menu(role)
+    nav_links = [{"icon": n["icon"], "title": n["label"], "sub": "Bo'lim", "url": url_for(n["endpoint"])}
+                 for n in menu["main"] + menu["more"]]
+    if role not in ("teacher", "accountant"):
+        nav_links.append({"icon": "hourglass", "title": "Qarzdorlar", "sub": "Bo'lim", "url": url_for("overdue")})
     ql = q.lower()
     for n in nav_links:
         if not ql or ql in n["title"].lower() or ql in n["sub"].lower():
@@ -3577,7 +3640,7 @@ def api_quick_search():
             items.append({"icon": "users", "title": f"{g['name']}", "sub": "Guruh", "url": url_for("group_view", gid=g["id"])})
         for t in query("SELECT id, full_name, specialty FROM teachers WHERE full_name LIKE %s LIMIT 3", (like,)):
             items.append({"icon": "presentation", "title": f"{t['full_name']}", "sub": t["specialty"], "url": url_for("teacher_view", tid=t["id"])})
-    return jsonify({"items": items[:10]})
+    return jsonify({"items": items[:16]})
 
 
 @app.route("/api/ai-chat", methods=["POST"])

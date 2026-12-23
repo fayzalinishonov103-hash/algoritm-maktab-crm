@@ -198,6 +198,6 @@
       }, { passive: true });
     }
     if (still) draw(performance.now()); else wake();
-    return { go(p) { tgt = Math.max(0, Math.min(names.length - 1, p)); if (still) draw(performance.now()); }, get pos() { return pos; } };
+    return { go(p) { tgt = Math.max(0, Math.min(names.length - 1, p)); if (still) draw(performance.now()); }, jump(p) { pos = tgt = p; }, get pos() { return pos; } };
   };
 })();

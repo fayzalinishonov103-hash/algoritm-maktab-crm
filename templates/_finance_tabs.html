@@ -1,20 +1,15 @@
 {% set ep = request.endpoint or '' %}
-<div class="subtabs">
-  <a class="{{ 'on' if ep in ['payments', 'receipt'] }}" href="{{ url_for('payments') }}">{{ icon('wallet') }} To'lovlar</a>
-  <a class="{{ 'on' if ep == 'overdue' }}" href="{{ url_for('overdue') }}">{{ icon('hourglass') }} Qarzdorlar</a>
-  <a class="{{ 'on' if ep == 'cash' }}" href="{{ url_for('cash') }}">{{ icon('receipt') }} Kunlik kassa</a>
-  {% if session.user.role in ['admin', 'manager', 'accountant'] %}
-  <a class="{{ 'on' if ep == 'expenses' }}" href="{{ url_for('expenses') }}">{{ icon('trending-down') }} Xarajatlar</a>
-  {% endif %}
-  {% if session.user.role in ['admin', 'accountant'] %}
-  <a class="{{ 'on' if ep == 'profit' }}" href="{{ url_for('profit') }}">{{ icon('trending-up') }} Foyda hisoboti</a>
-  <a class="{{ 'on' if ep == 'finance_insights' }}" href="{{ url_for('finance_insights') }}">{{ icon('calculator') }} Guruhlar foydasi va kassa</a>
-  <a class="{{ 'on' if ep == 'month_close' }}" href="{{ url_for('month_close') }}">{{ icon('lock') }} Oyni yopish</a>
-  {% endif %}
-  {% if session.user.role in ['admin', 'accountant'] %}
-  <a class="{{ 'on' if ep == 'ledger_check' }}" href="{{ url_for('ledger_check') }}">{{ icon('notebook-text') }} Balans tekshiruvi</a>
-  {% endif %}
-  {% if session.user.role in ['admin', 'manager', 'accountant'] %}
-  <a class="{{ 'on' if ep == 'branch_compare' }}" href="{{ url_for('branch_compare') }}">{{ icon('building-2') }} Filiallar tahlili</a>
-  {% endif %}
+{% set r = session.user.role %}
+{% set extra = [] %}
+{% if r in ['admin', 'accountant'] %}{% set extra = extra + [('finance_insights', 'calculator', 'Qaysi guruh foydali'), ('month_close', 'lock', 'Oyni yopish'), ('ledger_check', 'notebook-text', 'Hisobni tekshirish')] %}{% endif %}
+{% if r in ['admin', 'manager', 'accountant'] %}{% set extra = extra + [('branch_compare', 'building-2', 'Filiallarni solishtirish')] %}{% endif %}
+<div class="tabline">
+  <div class="subtabs">
+    <a class="{{ 'on' if ep in ['payments', 'receipt'] }}" href="{{ url_for('payments') }}">{{ icon('wallet') }} To'lovlar</a>
+    <a class="{{ 'on' if ep == 'overdue' }}" href="{{ url_for('overdue') }}">{{ icon('hourglass') }} Qarzdorlar</a>
+    <a class="{{ 'on' if ep == 'cash' }}" href="{{ url_for('cash') }}">{{ icon('receipt') }} Kassa</a>
+    {% if r in ['admin', 'manager', 'accountant'] %}<a class="{{ 'on' if ep == 'expenses' }}" href="{{ url_for('expenses') }}">{{ icon('trending-down') }} Xarajatlar</a>{% endif %}
+    {% if r in ['admin', 'accountant'] %}<a class="{{ 'on' if ep == 'profit' }}" href="{{ url_for('profit') }}">{{ icon('trending-up') }} Foyda</a>{% endif %}
+  </div>
+  {% include "_tabs_more.html" %}
 </div>

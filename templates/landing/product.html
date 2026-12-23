@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="{{ url_for('static', filename='brand/favicon.svg') }}" type="image/svg+xml">
 <link rel="icon" href="{{ url_for('static', filename='brand/favicon.ico') }}" sizes="any">
-<title>{{ product }} — o'quv markazi va xususiy maktab uchun hisob tizimi</title>
-<meta name="description" content="O'quv markazi uchun CRM: har bir so'mning izohi, kunlar bo'yicha oylik hisob, ustoz maoshi, kassa, ota-onalar Telegram boti, qarzdorlar bilan ishlash. 14 kun bepul.">
+<title>{{ product }} — o'quv markazini boshqarish dasturi</title>
+<meta name="description" content="O'quv markazi va xususiy maktab uchun dastur: o'quvchilar, davomat, to'lovlar, qarzdorlar, ustozlar maoshi va ota-onalar uchun Telegram bot bitta joyda. 14 kun bepul.">
 <meta name="theme-color" content="#0a1428">
 <link rel="preload" href="{{ url_for('static', filename='fonts/manrope-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='fonts.css', v=static_v) }}">
@@ -17,105 +17,52 @@
 <a class="skip" href="#asosiy">Asosiy qismga o'tish</a>
 <nav class="bar" id="bar">
   <a class="logo" href="#bosh"><img class="on-dark" src="{{ url_for('static', filename='brand/belgi-toq-fon.svg') }}" alt=""><img class="on-light" src="{{ url_for('static', filename='brand/belgi.svg') }}" alt="">{{ product }}</a>
-  <div class="links"><a href="#sinash">Hisob</a><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#narxlar">Narxlar</a><a href="#savollar">Savollar</a></div>
+  <div class="links"><a href="#kimga">Kimga kerak</a><a href="#imkoniyatlar">Nima qiladi</a><a href="#narxlar">Narxi</a><a href="#savollar">Savollar</a></div>
   <div class="acts">
     {% if login_url %}<a class="btn quiet" href="{{ login_url }}">Kirish</a>{% endif %}
     <a class="btn" href="#ariza">Bepul sinash</a>
   </div>
 </nav>
 
-<header class="story" id="bosh">
-  <div class="stage">
-    <div class="glow" aria-hidden="true"></div>
+<header class="hero" id="bosh">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="say">
+      <h1>O'quv markazingizning hamma ishi bitta joyda</h1>
+      <p>O'quvchilar, davomat, to'lovlar va ustozlar maoshi uchun dastur. Daftar ham, Excel ham kerak emas.</p>
+      <div class="cta"><a class="btn big" href="#ariza">14 kun bepul sinash</a><a class="more" href="#kimga">Qanday ko'rinadi?</a></div>
+    </div>
     <canvas id="voxels" aria-hidden="true"></canvas>
     <img class="fallback" src="{{ url_for('static', filename='brand/belgi-toq-fon.svg') }}" alt="">
-    <div class="caps">
-      <div class="cap first on">
-        <h1><span class="ln"><i>Markazingizning</i></span> <span class="ln"><i>har bir so'mi</i></span> <span class="ln"><i>o'z joyida</i></span></h1>
-        <p>O'quvchi oy o'rtasida kelsa, ketsa yoki chegirma olsa, {{ product }} kunma-kun hisoblaydi va har bir raqamning sababini ko'rsatadi.</p>
-        <div class="cta"><a class="btn big" href="#ariza">14 kun bepul sinash</a><a class="btn big line" href="#sinash">Hisobni sinab ko'rish</a></div>
-      </div>
-      <div class="cap">
-        <h2>Pul yo'qolmaydi. U tarqalib ketadi.</h2>
-        <p>Bir qismi daftarda, bir qismi Excel'da, yana bir qismi administrator telefonida. Oy oxirida hech kim aniq raqamni ayta olmaydi.</p>
-      </div>
-      <div class="cap">
-        <h2>Har bir kun o'z narxiga ega</h2>
-        <p>O'quvchi 16-sentabrda keldi. Kurs 950 000 so'm, u faqat o'qigan 15 kuni uchun to'laydi.</p>
-        <div class="count" id="dayCount" aria-label="475 000 so'm">475 000 <span>so'm</span></div>
-      </div>
-      <div class="cap">
-        <h2>Oy oxirida javob tayyor</h2>
-        <p>Tushum, xarajat, ustozlar maoshi va foyda filiallar bo'yicha. Naqd, karta va Click alohida turadi.</p>
-      </div>
-      <div class="cap">
-        <h2>Ota-ona ham ko'radi</h2>
-        <p>Davomat, to'lov cheki va qarz eslatmasi Telegram botga o'zi boradi. Administrator har kimga alohida yozmaydi.</p>
-      </div>
+    <div class="trio" id="trio">
+      <button type="button" data-at="1"><b>Davomat</b><span>Ustoz telefonda belgilaydi: kim keldi, kim kelmadi.</span><i></i></button>
+      <button type="button" data-at="2"><b>Pul hisobi</b><span>Kim to'ladi, kim qarzdor, oyiga qancha foyda qoldi.</span><i></i></button>
+      <button type="button" data-at="3"><b>Ota-onaga xabar</b><span>Davomat va to'lov cheki Telegramga o'zi boradi.</span><i></i></button>
     </div>
-    <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   </div>
 </header>
 
 <main id="asosiy">
-<section class="sheet" id="sinash"><div class="wrap">
-  <div class="head"><h2 class="rise">Hisobni o'zingiz tekshiring</h2>
-  <p class="rise">Kunni suring, chegirma bering. Tizim ichida ham xuddi shu formula ishlaydi.</p></div>
-  <div class="calc rise" id="calc">
-    <div class="ctl">
-      <div class="days" id="days" aria-hidden="true"></div>
-      <label for="day">O'quvchi keldi: <b id="dayLbl">16-sentabr</b></label>
-      <input type="range" id="day" min="1" max="30" value="16">
-      <fieldset><legend>Kurs narxi</legend><div class="seg" data-k="fee"><button type="button" data-v="650000">650 000</button><button type="button" data-v="800000">800 000</button><button type="button" data-v="950000" class="on">950 000</button></div></fieldset>
-      <fieldset><legend>Oilaviy chegirma</legend><div class="seg" data-k="disc"><button type="button" data-v="0" class="on">Yo'q</button><button type="button" data-v="10">10%</button><button type="button" data-v="20">20%</button></div></fieldset>
+<section class="sheet look" id="kimga"><div class="wrap">
+  <div class="head"><h2 class="rise">Har kim faqat o'z ishini ko'radi</h2></div>
+  <div class="roles">
+    <div class="tabs rise" role="tablist" aria-label="Lavozimlar">
+      {% for id, t, d in [
+        ('dashboard', 'Direktor', "Bugun qancha pul tushdi, kim qarzdor, nimaga e'tibor berish kerak."),
+        ('tolovlar', 'Administrator', "To'lov oladi, chek beradi, yangi o'quvchini yozadi."),
+        ('davomat', 'Ustoz', "Faqat o'z guruhlarini ko'radi: davomat va baho qo'yadi."),
+        ('ustozlar', 'Buxgalter', "Har bir ustozga qancha berish kerakligi tayyor turadi.")] %}
+      <button type="button" role="tab" id="t-{{ id }}" aria-controls="shot" aria-selected="{{ 'true' if loop.first else 'false' }}" data-src="{{ url_for('static', filename='landing/' ~ id ~ '.jpg', v=static_v) }}" data-alt="{{ t }} ko'radigan sahifa"><b>{{ t }}</b><span>{{ d }}</span><i></i></button>
+      {% endfor %}
     </div>
-    <div class="out" aria-live="polite">
-      <span class="lbl">Sentabr uchun to'laydi</span>
-      <div class="sum"><b id="sum">475 000</b> so'm</div>
-      <p id="why">950 000 so'm × 15 / 30 kun</p>
-      <div class="slip" id="slip"></div>
-      <button type="button" class="btn big" id="pay">To'lovni qabul qilish</button>
-    </div>
+    <div class="tilt" id="tilt"><div class="frame" id="shot" role="tabpanel">
+      <img src="{{ url_for('static', filename='landing/dashboard.jpg', v=static_v) }}" alt="Direktor ko'radigan sahifa" width="1600" height="1000">
+    </div></div>
   </div>
-</div></section>
-
-<section class="book" id="hisob"><div class="wrap two">
-  <div>
-    <h2 class="rise">"Nega qarzim shuncha?" savoliga bir bosishda javob</h2>
-    <p class="rise">Balans bitta son emas, sanasi va sababi yozilgan qatorlar. Direktor ham, ota-ona ham bir xil raqamni ko'radi.</p>
-    <ul class="check stagger">
-      <li>Muzlatish va qaytish sanasi bilan</li>
-      <li>Qaytarilgan pul hisobotda manfiy bo'lib turadi</li>
-      <li>Ekran va Excel bir xil raqam beradi</li>
-      <li>Har o'zgarish jurnalda: kim, qachon, nima</li>
-    </ul>
-  </div>
-  <div class="ledger" id="ledger" aria-label="Hisob daftari namunasi">
-    <div class="who"><span class="av">DX</span><span><b>Diyorbek X.</b><small>Namuna: kurs 950 000 so'm, 16-sentabrda kelgan</small></span></div>
-    <div class="r"><time>16.09</time><span>Sentabr oyi, 15/30 kun</span><b class="neg">−475 000</b></div>
-    <div class="r"><time>18.09</time><span>To'lov, naqd</span><b class="pos">+475 000</b></div>
-    <div class="r"><time>01.10</time><span>Oktabr oyi, oilaviy chegirma 10%</span><b class="neg">−855 000</b></div>
-    <div class="r"><time>05.10</time><span>To'lov, Click</span><b class="pos">+500 000</b></div>
-    <div class="r tot"><span>Balans</span><b class="neg">−355 000</b></div>
-  </div>
-</div></section>
-
-<section class="look"><div class="wrap">
-  <div class="head"><h2 class="rise">Tizim ichidan ko'rinish</h2>
-  <p class="rise">Kompyuterda ham, telefonda ham bir xil ishlaydi. Tungi rejim bor.</p></div>
-  <div class="tabs rise" role="tablist" aria-label="Ekranlar">
-    {% for id, t in [('dashboard', 'Bosh sahifa'), ('tolovlar', "To'lovlar"), ('davomat', 'Davomat'), ('ustozlar', 'Maosh')] %}
-    <button type="button" role="tab" id="t-{{ id }}" aria-controls="shot" aria-selected="{{ 'true' if loop.first else 'false' }}" data-src="{{ url_for('static', filename='landing/' ~ id ~ '.jpg', v=static_v) }}" data-alt="{{ t }} sahifasi">{{ t }}<i></i></button>
-    {% endfor %}
-  </div>
-  <div class="tilt" id="tilt"><div class="frame" id="shot" role="tabpanel">
-    <img src="{{ url_for('static', filename='landing/dashboard.jpg', v=static_v) }}" alt="Bosh sahifa: oylik tushum, qarzdorlar, lidlar" width="1600" height="1000" loading="lazy">
-  </div></div>
 </div></section>
 
 <section id="imkoniyatlar"><div class="wrap">
-  <div class="head"><h2 class="rise">Kundalik ishning hammasi bitta joyda</h2>
-  <p class="rise">Barcha bo'limlar har bir tarifda ochiq. Narx faqat faol o'quvchilar soniga bog'liq.</p></div>
+  <div class="head"><h2 class="rise">Siz uchun nima qiladi</h2></div>
   <div class="bento">
     <article class="b tall dark" data-scene>
       <div class="scene chat">
@@ -125,7 +72,7 @@
         <div class="msg me" style="--i:2">Balans</div>
         <div class="msg" style="--i:3"><b>Balans: 0 so'm</b>Qarz yo'q.</div>
       </div>
-      <h3>Ota-onalar Telegram boti</h3><p>Darsga kelmadi, to'lov cheki, oylik va qarz eslatmasi ota-onaning o'ziga boradi.</p>
+      <h3>Ota-onaga o'zi yozadi</h3><p>Bola darsga kelmasa yoki to'lov qilinsa, ota-ona Telegramda darrov biladi.</p>
     </article>
     <article class="b wide" data-scene>
       <div class="scene calls">
@@ -133,11 +80,11 @@
         <div class="call" style="--i:1"><span class="av">SE</span><span>Sevinch E.<small>−300 000 so'm</small></span><em class="w">25-dekabrga va'da</em></div>
         <div class="call" style="--i:2"><span class="av">JM</span><span>Javohir M.<small>0 so'm</small></span><em class="o">To'ladi</em></div>
       </div>
-      <h3>Qarzdorlar bilan ishlash</h3><p>Bugun kimga qo'ng'iroq qilish kerak, kim va'da berdi, kim va'dasini buzdi: bitta ro'yxatda.</p>
+      <h3>Kimga qo'ng'iroq qilishni aytadi</h3><p>Qarzdorlar, va'da berganlar va to'laganlar bitta ro'yxatda.</p>
     </article>
     <article class="b" data-scene>
       <div class="scene att">{% for c in 'kkkxkkkkkskkkkxkkkkkkkkkskkk' %}<i class="{{ c }}" style="--i:{{ loop.index0 }}"></i>{% endfor %}</div>
-      <h3>Davomat bir bosishda</h3><p>Ustoz telefondan belgilaydi va faqat o'z guruhlarini ko'radi.</p>
+      <h3>Davomat bir bosishda</h3><p>Ustoz telefondan belgilaydi, qog'oz jurnal kerak emas.</p>
     </article>
     <article class="b" data-scene>
       <div class="scene pay">
@@ -146,45 +93,49 @@
         <div style="--i:2"><span>Avans</span><b>−1 000 000</b></div>
         <div class="tot" style="--i:3"><span>Beriladi</span><b data-count="2591000">2 591 000</b></div>
       </div>
-      <h3>Ustoz maoshi formulasi</h3><p>Foiz, dars yoki o'quvchi uchun haq, belgilangan oylik, bonus, ushlab qolish. Yopilgan oy o'zgarmaydi.</p>
+      <h3>Maoshni o'zi hisoblaydi</h3><p>Foizmi, dars uchunmi yoki belgilangan oylikmi: farqi yo'q.</p>
     </article>
     <article class="b" data-scene>
       <div class="scene cash">
         <div style="--w:82%;--i:0"><span>Naqd</span><i></i></div><div style="--w:58%;--i:1"><span>Click</span><i></i></div><div style="--w:37%;--i:2"><span>Karta</span><i></i></div>
       </div>
-      <h3>Kassa va filiallar</h3><p>Har filial va to'lov usuli alohida. Sanalgan naqd bilan farqi yoziladi, yopilgan kun qulflanadi.</p>
+      <h3>Kassada qancha borligi aniq</h3><p>Naqd, Click va karta alohida turadi. Har bir filial ham.</p>
     </article>
     <article class="b" data-scene>
       <div class="scene xls">{% for n, s in [('Olimov A.', '950 000'), ('Qodirova M.', '900 000'), ('Nazarov S.', '800 000'), ('Hamidova M.', '650 000')] %}<div style="--i:{{ loop.index0 }}"><span>{{ n }}</span><span>{{ s }}</span>{{ icon('check') }}</div>{% endfor %}</div>
-      <h3>Excel'dan ko'chirish</h3><p>O'quvchilar, guruhlar, narxlar va qarzlar. Avval xatolar ko'rsatiladi, keyin yoziladi.</p>
+      <h3>Excel'dan tez o'tasiz</h3><p>Ro'yxatingizni yuklaysiz, xatosi bo'lsa oldin ko'rsatadi.</p>
     </article>
     <article class="b" data-scene>
       <div class="scene risk"><svg viewBox="0 0 220 90" fill="none" aria-hidden="true"><path class="base" d="M0 84H220"/><path class="ln1" pathLength="1" d="M4 22C40 18 60 30 92 32S140 50 164 60 200 74 214 78"/><circle cx="164" cy="60" r="6"/></svg><em>3 dars qoldirdi, 1 oy qarz</em></div>
-      <h3>Ketish xavfi</h3><p>Davomati tushgan va qarzi o'sgan o'quvchi ketishidan oldin ro'yxatda chiqadi, sababi bilan.</p>
-    </article>
-    <article class="b wide" data-scene>
-      <div class="scene plan">{% for m in ['Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'] %}<div class="{{ 'dn' if loop.index < 4 }}" style="--i:{{ loop.index0 }}"><i>{{ icon('check') }}</i><span>{{ m }}</span><b>300 000</b></div>{% endfor %}</div>
-      <h3>Qaytarish va bo'lib to'lash</h3><p>Qisman qaytarish, istalgan summada to'lash, grafik o'zi yopiladi. Tugma ikki marta bosilsa ham pul bir marta yoziladi.</p>
-    </article>
-    <article class="b" data-scene>
-      <div class="scene bak">{% for _ in range(14) %}<i style="--i:{{ loop.index0 }}"></i>{% endfor %}</div>
-      <h3>Har kuni zaxira</h3><p>Nusxa olinadi va tiklab tekshiriladi. Bittasi serverdan tashqarida saqlanadi.</p>
+      <h3>Kim ketib qolishini oldindan aytadi</h3><p>Ko'p dars qoldirgan o'quvchini ko'rsatadi, ketmasidan qo'ng'iroq qilasiz.</p>
     </article>
   </div>
 </div></section>
 
+<section id="sinash"><div class="wrap two">
+  <div>
+    <h2 class="rise">O'quvchi faqat o'qigan kuniga to'laydi</h2>
+    <p class="rise">Oy o'rtasida kelsa ham, pulini tizim kunma-kun hisoblaydi. Surib ko'ring.</p>
+  </div>
+  <div class="calc rise" id="calc">
+    <div class="days" id="days" aria-hidden="true"></div>
+    <label for="day">O'quvchi keldi: <b id="dayLbl">16-sentabr</b></label>
+    <input type="range" id="day" min="1" max="30" value="16">
+    <div class="ans" aria-live="polite"><span>Sentabr uchun to'laydi</span><div class="sum"><b id="sum">475 000</b> so'm</div><small id="why">Kurs oyiga 950 000 so'm, 30 kundan 15 kuni</small></div>
+  </div>
+</div></section>
+
 <section class="price" id="narxlar"><div class="wrap">
-  <div class="head"><h2 class="rise">Narxlar</h2>
-  <p class="rise">Limitdan oshsangiz ham tizim to'xtamaydi.</p>
+  <div class="head"><h2 class="rise">Narxi o'quvchilar soniga qarab</h2>
+  <p class="rise">Hamma bo'limlar har bir narxda ochiq. Avval 14 kun bepul ishlatasiz.</p>
   <div class="seg rise" id="period"><button type="button" class="on" data-y="0">Oylik</button><button type="button" data-y="1">Yillik, {{ yearly_free }} oy bepul</button></div></div>
   <div class="plans stagger">
     {% for p in plans %}
     <div class="plan {{ 'pop' if loop.index == 2 }}">
       <h3>{{ p.name }}</h3>
-      <div class="lim">{% if p.max_students %}{{ p.max_students|money }} tagacha faol o'quvchi{% else %}{{ prev_limit|money }} dan ortiq o'quvchi{% endif %}</div>
+      <div class="lim">{% if p.max_students %}{{ p.max_students|money }} tagacha o'quvchi{% else %}{{ prev_limit|money }} dan ortiq o'quvchi{% endif %}</div>
       <div class="amt">{% if p.price_month %}<b data-m="{{ p.price_month|int }}" data-y="{{ (p.price_month|int * (12 - yearly_free) / 12)|round|int }}">{{ p.price_month|money }}</b> <span>so'm / oy</span>{% else %}<b>Kelishuv</b>{% endif %}</div>
       <div class="tot">{% if p.price_month %}<span data-m="Har oy to'lanadi" data-y="Yiliga {{ (p.price_month|int * (12 - yearly_free))|money }} so'm">Har oy to'lanadi</span>{% else %}Filiallar soniga qarab{% endif %}</div>
-      <ul class="check"><li>Barcha bo'limlar</li><li>Ota-onalar boti</li><li>Har kuni zaxira</li></ul>
       <a class="btn big {{ '' if loop.index == 2 else 'line' }}" href="#ariza">{{ "Bog'lanish" if not p.price_month else '14 kun bepul' }}</a>
     </div>
     {% endfor %}
@@ -192,18 +143,19 @@
 </div></section>
 
 <section><div class="wrap">
-  <div class="head"><h2 class="rise">Bir haftada to'liq o'tasiz</h2></div>
+  <div class="head"><h2 class="rise">Boshlash oson</h2></div>
   <ol class="steps" id="steps">
-    <li><b>Ariza qoldiring</b><p>Qo'ng'iroq qilib, tizimni markazingiz misolida ko'rsatamiz.</p></li>
-    <li><b>Ma'lumotni ko'chiramiz</b><p>O'quvchilar, guruhlar, narxlar va qarzlar Excel'dan bir kunda.</p></li>
-    <li><b>Ota-onalarni ulaysiz</b><p>Har guruh uchun QR varaq chop etiladi, ota-ona skanerlaydi.</p></li>
-    <li><b>14 kun bepul ishlaysiz</b><p>Yoqsa, tarifni tanlab davom etasiz. Karta so'ralmaydi.</p></li>
+    <li><b>Telefoningizni qoldiring</b><p>Bir ish kunida qo'ng'iroq qilib, hammasini ko'rsatamiz.</p></li>
+    <li><b>Ro'yxatingizni ko'chiramiz</b><p>O'quvchilar, guruhlar va qarzlarni Excel'dan o'zimiz kiritamiz.</p></li>
+    <li><b>14 kun bepul ishlatasiz</b><p>Yoqsa, davom etasiz. Karta so'ralmaydi.</p></li>
   </ol>
 </div></section>
 
 <section class="faq" id="savollar"><div class="wrap two top">
   <h2 class="rise">Ko'p beriladigan savollar</h2>
   <div class="stagger">
+  <details><summary>Kompyuterni yaxshi bilmaymiz, qiyin emasmi?</summary><p>Yo'q. Birinchi kirganda tizim o'zi asosiy joylarni ko'rsatadi, asosiy sahifalarda nima qilish kerakligi oddiy gap bilan yozilgan. Savol bo'lsa, qo'ng'iroq qilasiz.</p></details>
+  <details><summary>Ota-ona «nega qarzim shuncha?» desa-chi?</summary><p>Har bir o'quvchining sahifasida hamma yozuv sanasi va sababi bilan turadi: qaysi oy uchun qancha yozildi, qachon qancha to'landi.</p></details>
   <details><summary>Ma'lumotlarimiz boshqa markazga ko'rinib qolmaydimi?</summary><p>Har bir markaz alohida bazada saqlanadi va o'z manziliga ega. Bir markazning hisobi bilan boshqasiga kirib bo'lmaydi.</p></details>
   <details><summary>To'lovni kechiktirsak nima bo'ladi?</summary><p>Muddat tugagach 7 kun hammasi ishlaydi, keyin faqat ko'rish rejimi. Ma'lumotlaringiz o'chirilmaydi va Excel'ga yuklab olish doim ochiq.</p></details>
   <details><summary>Internet uzilsa yoki server buzilsa?</summary><p>Har kuni zaxira nusxa olinadi va tiklab tekshiriladi, bir nusxa boshqa joyda saqlanadi.</p></details>
@@ -216,7 +168,7 @@
 <section class="ask" id="ariza"><div class="wrap two top">
   <div>
     <h2 class="rise">14 kun bepul ishlatib ko'ring</h2>
-    <p class="rise">Bir ish kunida qo'ng'iroq qilamiz. Excel'dagi ma'lumotlaringizni o'zimiz ko'chirib beramiz.{% if contact %} Yoki o'zingiz yozing: <b>{{ contact }}</b>.{% endif %}</p>
+    <p class="rise">Telefoningizni qoldiring, bir ish kunida qo'ng'iroq qilamiz.{% if contact %} Yoki o'zingiz yozing: <b>{{ contact }}</b>.{% endif %}</p>
   </div>
   <div>
   {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}" role="status">{{ msg }}</div>{% endfor %}
@@ -226,9 +178,7 @@
     <div><label for="r-name">Ismingiz</label><input id="r-name" name="full_name" required maxlength="150" autocomplete="name"></div>
     <div><label for="r-phone">Telefon</label><input id="r-phone" name="phone" required maxlength="50" inputmode="tel" autocomplete="tel" placeholder="+998"></div>
     <div><label for="r-center">Markaz yoki maktab nomi</label><input id="r-center" name="center_name" required maxlength="200"></div>
-    <div><label for="r-city">Shahar</label><input id="r-city" name="city" maxlength="100"></div>
-    <div class="full"><label for="r-st">O'quvchilar soni</label><select id="r-st" name="students"><option>100 gacha</option><option>100–300</option><option>300–1000</option><option>1000 dan ko'p</option></select></div>
-    <div class="full"><label for="r-note">Izoh (ixtiyoriy)</label><textarea id="r-note" name="note" rows="3" maxlength="1000" placeholder="Hozir nimada yuritasiz, nima muhim?"></textarea></div>
+    <div><label for="r-st">O'quvchilar soni</label><select id="r-st" name="students"><option>100 gacha</option><option>100–300</option><option>300–1000</option><option>1000 dan ko'p</option></select></div>
     <div class="full"><button class="btn big" type="submit">Ariza yuborish</button></div>
   </form>
   </div>

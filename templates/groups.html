@@ -1,15 +1,17 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}Guruhlar — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
-  <h1>Guruhlar</h1>
+  <div><h1>Guruhlar</h1><p class="hint">Bitta kursda, bitta vaqtda o'qiydigan o'quvchilar.</p></div>
   {% if session.user.role in ['admin', 'manager'] %}
   <a class="btn primary" href="{{ url_for('group_add') }}">+ Yangi guruh</a>
   {% endif %}
 </div>
 <div class="card">
-  <table>
-    <thead><tr><th>Guruh</th><th>Kurs</th><th>O'qituvchi</th><th>Jadval</th><th>Xona</th><th>O'quvchilar</th><th>Amal</th></tr></thead>
+  {% if groups %}
+  <table class="stack">
+    <thead><tr><th>Guruh</th><th>Kurs</th><th>O'qituvchi</th><th>Jadval</th><th>Xona</th><th>O'quvchilar</th><th></th></tr></thead>
     <tbody>
       {% for g in groups %}
       <tr>
@@ -27,5 +29,8 @@
       {% endfor %}
     </tbody>
   </table>
+  {% else %}
+  {{ empty('users', "Hali guruh yo'q", "Guruh ochish uchun avval kurs va ustoz kiritilgan bo'lishi kerak.", url_for('group_add') if session.user.role in ['admin', 'manager'] else '', 'Guruh ochish') }}
+  {% endif %}
 </div>
 {% endblock %}

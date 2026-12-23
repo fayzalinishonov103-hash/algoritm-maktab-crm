@@ -8,7 +8,7 @@
     <a class="btn" href="{{ url_for('grades_page', gid=group.id) }}">{{ icon('clipboard-pen') }} Baholar</a>
     {% if session.user.role in ['admin', 'manager', 'receptionist'] %}<a class="btn" href="{{ url_for('group_parent_links', gid=group.id) }}">{{ icon('send') }} Ota-onalar QR</a>{% endif %}
     {% if session.user.role in ['admin', 'manager'] %}
-    <a class="btn" href="{{ url_for('group_edit', gid=group.id) }}">{{ icon('pencil') }} Tahrir</a>
+    <a class="btn" href="{{ url_for('group_edit', gid=group.id) }}">{{ icon('pencil') }} O'zgartirish</a>
     {% endif %}
   </div>
 </div>
@@ -37,14 +37,14 @@
 
 <div class="card">
   <h2>{{ icon('graduation-cap') }} Guruh o'quvchilari ({{ members|length }})</h2>
-  <table>
-    <thead><tr><th>Ism Familiya</th><th>Telefon</th><th>Balans</th><th>Oylik to'lov</th></tr></thead>
+  <table class="stack">
+    <thead><tr><th>Ism Familiya</th><th>Telefon</th><th>Hisobi</th><th>Oylik to'lov</th></tr></thead>
     <tbody>
       {% for m in members %}
       <tr>
         <td><a href="{{ url_for('student_view', sid=m.student_id) }}">{{ m.full_name }}</a></td>
         <td class="nowrap">{% if m.phone %}<a class="tel" href="tel:{{ m.phone|replace(' ', '')|replace('-', '') }}">{{ m.phone }}</a>{% endif %}</td>
-        <td><span class="badge {{ 'bad' if m.balance < 0 else 'ok' }}">{{ m.balance | money }} so'm</span></td>
+        <td><span class="badge {{ 'bad' if m.balance < 0 else 'ok' }}">{{ m.balance | hisob }}</span></td>
         <td>{{ m.monthly_fee | money }} so'm</td>
       </tr>
       {% endfor %}
