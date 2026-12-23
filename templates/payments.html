@@ -1,27 +1,35 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}To'lovlar — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_finance_tabs.html" %}
 <div class="head-row">
   <h1>To'lovlar</h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-    <button type="button" class="btn primary" onclick="document.getElementById('payModal').classList.add('open')">+ To'lov qabul qilish</button>
+    <button type="button" class="btn primary" onclick="document.getElementById('payModal').classList.add('open')">+ To'lov olish</button>
     {% if session.user.role in ['admin', 'manager', 'accountant'] %}
-    <form method="post" action="{{ url_for('charge_month') }}" style="display:flex;gap:6px;align-items:center;" onsubmit="return confirm('Tanlangan oy uchun barcha faol o\'quvchilarga oylik to\'lov hisoblansinmi?')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="month" name="period_month" value="{{ today_str[:7] }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;background:var(--paper);color:var(--ink);">
-      <button class="btn">{{ icon('calculator') }} Oylik hisoblash</button>
-    </form>
+    <details class="pop wide">
+      <summary class="btn">{{ icon('calculator') }} Oylikni hisoblash {{ icon('chevron-down') }}</summary>
+      <div class="pop-box">
+        <form method="post" action="{{ url_for('charge_month') }}" onsubmit="return confirm('Tanlangan oy uchun barcha faol o\'quvchilarga oylik to\'lov hisoblansinmi?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <p>Oy boshida bir marta bosiladi: har bir o'quvchiga shu oy uchun to'lov yoziladi.</p>
+          <input type="month" name="period_month" value="{{ today_str[:7] }}" aria-label="Oy">
+          <button class="btn primary">Hammaga hisoblash</button>
+        </form>
+      </div>
+    </details>
     {% endif %}
   </div>
 </div>
 
+{% if payments %}
 <div class="card">
   <div style="margin-bottom:12px;">
-    <input id="paySearch" placeholder="To'lovlar ichidan qidirish (ism, chek, usul)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:280px;background:var(--bg);color:var(--ink);">
+    <input id="paySearch" placeholder="Ism yoki chek raqami" style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:280px;background:var(--bg);color:var(--ink);">
   </div>
-  <table id="payTable">
-    <thead><tr><th>Chek №</th><th>Sana</th><th>O'quvchi</th><th>Guruh</th><th>Summa</th><th>Usul</th><th>Amal</th></tr></thead>
+  <table id="payTable" class="stack">
+    <thead><tr><th>Chek №</th><th>Sana</th><th>O'quvchi</th><th>Guruh</th><th>Summa</th><th>Usul</th><th></th></tr></thead>
     <tbody>
       {% for p in payments %}
       <tr data-text="{{ (p.student_name ~ ' ' ~ p.receipt_no ~ ' ' ~ p.method)|lower }}">
@@ -38,7 +46,7 @@
           <a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">{{ icon('printer') }} Chek</a>
           {% if not p.is_refund and p.refunded|float < p.amount|float and session.user.role in ['admin', 'manager', 'accountant'] %}
           <details>
-            <summary class="btn sm danger">Qaytarish</summary>
+            <summary class="btn sm">Pulni qaytarish</summary>
             <form method="post" action="{{ url_for('payment_refund') }}" onsubmit="return confirm('To\'lov qaytarilsinmi?')" style="display:grid;gap:6px;margin-top:6px;min-width:200px;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="payment_id" value="{{ p.id }}">
@@ -54,21 +62,26 @@
     </tbody>
   </table>
 </div>
+{% else %}
+<div class="card">{{ empty('wallet', "Hali to'lov yo'q", "Birinchi to'lovni oling: chek o'zi tayyor bo'ladi va shu ro'yxatga tushadi.") }}</div>
+{% endif %}
 
-<div class="modal-backdrop" id="payModal">
+<div class="modal-backdrop" id="payModal" data-new>
   <div class="modal-box" style="max-width:520px;">
     <div class="modal-head">
-      <h2 style="margin:0;">{{ icon('credit-card') }} Yangi to'lov qabul qilish</h2>
+      <h2 style="margin:0;">{{ icon('credit-card') }} To'lov olish</h2>
       <button type="button" class="modal-close" onclick="document.getElementById('payModal').classList.remove('open')">{{ icon('x') }}</button>
     </div>
     <form method="post">
       <input type="hidden" name="form_token" value="{{ new_form_token() }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-grid">
-        <div class="fg">
-          <label>O'quvchi *</label>
-          <select name="student_id" required>
-            {% for s in students %}<option value="{{ s.id }}">{{ s.full_name }} ({{ s.balance | money }} so'm)</option>{% endfor %}
+        <div class="fg wide">
+          <label for="paySt">O'quvchi *</label>
+          <input data-pick="paySt" placeholder="Ismini yozing" autocomplete="off" aria-label="O'quvchi ismi bo'yicha topish">
+          <select name="student_id" id="paySt" required>
+            <option value="">— Tanlang —</option>
+            {% for s in students %}<option value="{{ s.id }}">{{ s.full_name }} ({{ s.balance | hisob }})</option>{% endfor %}
           </select>
         </div>
         <div class="fg">
@@ -95,7 +108,8 @@
 </div>
 
 <script>
-  document.getElementById('paySearch').addEventListener('input', function() {
+  const paySearch = document.getElementById('paySearch');
+  if (paySearch) paySearch.addEventListener('input', function() {
     const q = this.value.toLowerCase().trim();
     document.querySelectorAll('#payTable tbody tr').forEach(tr => {
       tr.style.display = (!q || tr.dataset.text.includes(q)) ? '' : 'none';

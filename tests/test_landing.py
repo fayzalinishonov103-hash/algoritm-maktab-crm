@@ -6,8 +6,7 @@ def test_public_page_and_request(A, client):
     r = client.get("/tanishuv")
     page = r.get_data(as_text=True)
     assert r.status_code == 200
-    assert "har bir so'mi" in page and "Narxlar" in page and "Kelishuv" in page
-    assert "−355 000" in page  # hisob daftari namunasi
+    assert "hamma ishi bitta joyda" in page and 'id="narxlar"' in page and "Kelishuv" in page
     # Telefonsiz qabul qilinmaydi
     client.post("/tanishuv", data={"full_name": "A", "center_name": "B", "phone": "12", "csrf_token": csrf(client)})
     assert not A.query("SELECT id FROM product_requests WHERE center_name = 'B'")

@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Lidlar (Kanban) — {{ site.school_name }}{% endblock %}
+{% block title %}Murojaatlar — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">Lidlar</h1>
-    <div style="color:var(--muted);font-size:13px;">Kartochkalarni sichqoncha bilan sudrab boshqa bosqichga o'tkazing.</div>
+    <h1>Murojaatlar</h1>
+    <p class="hint">Kursga qiziqib qo'ng'iroq qilganlar. Gaplashgach, bosqichini o'zgartiring. Rozi bo'lsa, «O'quvchi qilish»ni bosing.</p>
   </div>
-  <a class="btn primary" href="{{ url_for('lead_add') }}">{{ icon('plus') }} Yangi lid</a>
+  <a class="btn primary" href="{{ url_for('lead_add') }}">{{ icon('plus') }} Yangi murojaat</a>
 </div>
 
 {% set col_names = {
   'yangi': 'Yangi',
-  'qabul_qilindi': 'Qabul qilindi',
+  'qabul_qilindi': 'Gaplashildi',
   'sinov_darsi': 'Sinov darsi',
-  'kutilmoqda': 'Kutilmoqda',
+  'kutilmoqda': 'O\'ylayapti',
   'yozildi': 'Yozildi'
 } %}
 
@@ -36,19 +36,22 @@
           {% if l.ai_score %}<span class="badge info">{{ l.ai_score }}/100</span>{% endif %}
         </div>
         <div style="font-size:12px;color:var(--muted);margin-top:4px;">
-          {{ icon('phone') }} {{ l.phone }}<br>
+          <a class="tel" href="tel:{{ l.phone|replace(' ', '')|replace('-', '') }}">{{ icon('phone') }} {{ l.phone }}</a><br>
           {{ icon('book-open') }} {{ l.course_name or 'Kurs tanlanmagan' }} · <span class="badge">{{ l.source }}</span>
         </div>
         {% if l.note %}<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">{{ l.note }}</div>{% endif %}
+        <select class="stage" aria-label="Bosqich" onchange="moveLead({{ l.id }}, this.value)">
+          {% for k, v in col_names.items() %}<option value="{{ k }}" {{ 'selected' if k == st }}>{{ v }}</option>{% endfor %}
+        </select>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:9px;">
           <form method="post" action="{{ url_for('lead_analyze', lid=l.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn sm">{{ icon('sparkles') }} AI</button>
+            <button class="btn sm">{{ icon('sparkles') }} Maslahat</button>
           </form>
           {% if l.status != 'yozildi' %}
           <form method="post" action="{{ url_for('lead_convert', lid=l.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn sm primary">O'quvchiga</button>
+            <button class="btn sm primary">O'quvchi qilish</button>
           </form>
           {% endif %}
         </div>
@@ -76,18 +79,23 @@
     ev.preventDefault();
     colEl.classList.remove('drag-over');
     const id = draggedLeadId || ev.dataTransfer.getData('text/plain');
-    const card = document.querySelector(`.kanban-card[data-id="${id}"]`);
-    if (!card) return;
+    moveLead(id, newStatus);
+  }
+  async function moveLead(id, newStatus) {
+    const card = document.querySelector(`.kanban-card[data-id="${id}"]`), colEl = document.querySelector(`.kanban-col[data-status="${newStatus}"]`);
+    if (!card || !colEl) return;
+    card.querySelector('.stage').value = newStatus;
     colEl.querySelector('.kanban-list').prepend(card);
     card.classList.remove('landed'); void card.offsetWidth; card.classList.add('landed');
     updateCounts();
     try {
-      await fetch(`{{ request.script_root }}/leads/${id}/status`, {
+      const res = await fetch(`{{ request.script_root }}/leads/${id}/status`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': '{{ csrf_token() }}'},
         body: JSON.stringify({status: newStatus})
       });
-    } catch (e) {}
+      if (!res.ok) throw new Error(res.status);
+    } catch (e) { alert("Saqlanmadi. Internetni tekshirib, sahifani yangilang."); }
   }
 </script>
 {% endblock %}

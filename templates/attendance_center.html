@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Davomat Markazi — {{ site.school_name }}{% endblock %}
+{% block title %}Davomat — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">Davomat</h1>
-    <div style="color:var(--muted);font-size:13px;">Barcha guruhlar bo'yicha kunlik davomat nazorati va darsga kelmaganlar hisoboti.</div>
+    <h1>Davomat</h1>
+    <p class="hint">Guruhni tanlang va kim kelganini belgilang.</p>
   </div>
   <form method="get" style="display:flex;gap:8px;align-items:center;">
     <input type="date" name="date" value="{{ target_date }}" style="padding:8px 12px;border:var(--bd);border-radius:10px;background:var(--paper);color:var(--ink);">
@@ -12,14 +12,25 @@
   </form>
 </div>
 
-<div class="grid-4">
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Jami belgilangan</div><span class="kpi-ico">{{ icon('clipboard-list') }}</span></div><div class="val">{{ total_marked }}</div></div>
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Keldi / Kechikdi</div><span class="kpi-ico">{{ icon('calendar-check') }}</span></div><div class="val" style="color:var(--accent);">{{ counts.get('keldi', 0) + counts.get('kechikdi', 0) }} ({{ att_pct }}%)</div></div>
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Kelmadi</div><span class="kpi-ico">{{ icon('user-round-x') }}</span></div><div class="val" style="color:var(--red);">{{ counts.get('kelmadi', 0) }}</div></div>
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Sababli</div><span class="kpi-ico">{{ icon('circle-alert') }}</span></div><div class="val" style="color:var(--warn);">{{ counts.get('sababli', 0) }}</div></div>
-</div>
-
 <div class="grid-2">
+  <div class="card">
+    <h2>{{ icon('users') }} Guruhlar</h2>
+    <table class="stack">
+      <thead><tr><th>Guruh</th><th>Ustoz</th><th>Keldi / Jami</th><th>Kelmadi</th><th></th></tr></thead>
+      <tbody>
+        {% for g in group_stats %}
+        <tr>
+          <td><strong>{{ g.name }}</strong></td>
+          <td>{{ g.teacher_name or '—' }}</td>
+          <td><span class="badge ok">{{ g.present_cnt }} / {{ g.total_stu }}</span></td>
+          <td>{% if g.absent_cnt %}<span class="badge bad">{{ g.absent_cnt }}</span>{% else %}0{% endif %}</td>
+          <td><a class="btn sm primary" href="{{ url_for('attendance', gid=g.id, date=target_date) }}">Belgilash</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
   <div class="card">
     <div class="head-row" style="margin-bottom:10px;">
       <h2 style="margin:0;">{{ icon('user-round-x') }} Darsga kelmaganlar ({{ absentees|length }})</h2>
@@ -32,7 +43,7 @@
       {% endif %}
     </div>
     {% if absentees %}
-    <table>
+    <table class="stack">
       <thead><tr><th>O'quvchi</th><th>Guruh</th><th>Ota-ona tel</th></tr></thead>
       <tbody>
         {% for a in absentees %}
@@ -48,23 +59,12 @@
     <p style="color:var(--muted);">Ushbu sanada kelmaganlar yo'q</p>
     {% endif %}
   </div>
+</div>
 
-  <div class="card">
-    <h2>{{ icon('users') }} Guruhlar bo'yicha davomat</h2>
-    <table>
-      <thead><tr><th>Guruh</th><th>Ustoz</th><th>Keldi / Jami</th><th>Kelmadi</th><th>Amal</th></tr></thead>
-      <tbody>
-        {% for g in group_stats %}
-        <tr>
-          <td><strong>{{ g.name }}</strong></td>
-          <td>{{ g.teacher_name or '—' }}</td>
-          <td><span class="badge ok">{{ g.present_cnt }} / {{ g.total_stu }}</span></td>
-          <td>{% if g.absent_cnt %}<span class="badge bad">{{ g.absent_cnt }}</span>{% else %}0{% endif %}</td>
-          <td><a class="btn sm" href="{{ url_for('attendance', gid=g.id, date=target_date) }}">Belgilash →</a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+<div class="grid-4">
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Jami belgilangan</div><span class="kpi-ico">{{ icon('clipboard-list') }}</span></div><div class="val">{{ total_marked }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Keldi / Kechikdi</div><span class="kpi-ico">{{ icon('calendar-check') }}</span></div><div class="val" style="color:var(--accent);">{{ counts.get('keldi', 0) + counts.get('kechikdi', 0) }} ({{ att_pct }}%)</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Kelmadi</div><span class="kpi-ico">{{ icon('user-round-x') }}</span></div><div class="val" style="color:var(--red);">{{ counts.get('kelmadi', 0) }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Sababli</div><span class="kpi-ico">{{ icon('circle-alert') }}</span></div><div class="val" style="color:var(--warn);">{{ counts.get('sababli', 0) }}</div></div>
 </div>
 {% endblock %}

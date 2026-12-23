@@ -37,44 +37,28 @@
       <span>{{ site.school_name }}<small>{{ site.school_subtitle }}</small></span>
     </a>
     <nav class="menu">
-      {% if role == 'teacher' %}
-        <div class="msec">O'qituvchi kabineti</div>
-        <a class="{{ 'on' if ep in ['my_groups', 'group_view', 'attendance', 'grades_page'] }}" href="{{ url_for('my_groups') }}">{{ icon('book-open') }}Mening guruhlarim</a>
-        <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}">{{ icon('calendar-days') }}Dars jadvali</a>
-        <a class="{{ 'on' if ep == 'risk_page' }}" href="{{ url_for('risk_page') }}">{{ icon('triangle-alert') }}Ketish xavfi</a>
-      {% else %}
-        <div class="msec">Asosiy</div>
-        <a class="{{ 'on' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('house') }}Bosh sahifa</a>
-        <a class="{{ 'on' if ep.startswith('student') }}" href="{{ url_for('students') }}">{{ icon('graduation-cap') }}O'quvchilar</a>
-        <a class="{{ 'on' if ep in ['groups', 'group_view', 'group_add', 'group_edit', 'grades_page'] }}" href="{{ url_for('groups') }}">{{ icon('users') }}Guruhlar</a>
-        <a class="{{ 'on' if ep in ['attendance_center', 'attendance'] }}" href="{{ url_for('attendance_center') }}">{{ icon('calendar-check') }}Davomat</a>
-        <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}">{{ icon('calendar-days') }}Dars jadvali</a>
-
-        <div class="msec">Boshqaruv</div>
-        <a class="{{ 'on' if ep in ['payments', 'receipt', 'overdue', 'cash', 'expenses', 'profit', 'finance_insights', 'month_close'] }}" href="{{ url_for('payments') }}">{{ icon('wallet') }}Moliya va kassa</a>
-        <a class="{{ 'on' if ep.startswith('teacher') or ep.startswith('course') }}" href="{{ url_for('teachers') }}">{{ icon('presentation') }}Ustozlar va kurslar</a>
-        <a class="{{ 'on' if ep.startswith('lead') }}" href="{{ url_for('leads') }}">{{ icon('target') }}Lidlar</a>
-        <a class="{{ 'on' if ep == 'tasks_page' }}" href="{{ url_for('tasks_page') }}">{{ icon('list-todo') }}Vazifalar</a>
-        {% if role in ['admin', 'manager', 'receptionist'] %}<a class="{{ 'on' if ep == 'risk_page' }}" href="{{ url_for('risk_page') }}">{{ icon('triangle-alert') }}Ketish xavfi</a>{% endif %}
-        <a class="{{ 'on' if ep == 'reports' }}" href="{{ url_for('reports') }}">{{ icon('chart-column') }}Hisobotlar</a>
-        <a class="{{ 'on' if ep == 'assistant_page' }}" href="{{ url_for('assistant_page') }}">{{ icon('sparkles') }}AI yordamchi</a>
-
-        {% if role == 'admin' %}
-        <div class="msec">Tizim</div>
-        <a class="{{ 'on' if ep in ['settings_page', 'branches_page', 'users', 'audit', 'backup', 'subscription_info', 'telegram_bot_settings'] }}" href="{{ url_for('settings_page') }}">{{ icon('settings') }}Sozlamalar</a>
-        {% endif %}
+      {% for n in nav.main %}
+      <a class="{{ 'on' if n.on }}" href="{{ url_for(n.endpoint) }}">{{ icon(n.icon) }}{{ n.label }}</a>
+      {% endfor %}
+      {% if nav.more %}
+      <details class="mmore" {{ 'open' if nav.more | selectattr('on') | list }}>
+        <summary>{{ icon('plus') }}Yana</summary>
+        {% for n in nav.more %}
+        <a class="{{ 'on' if n.on }}" href="{{ url_for(n.endpoint) }}">{{ icon(n.icon) }}{{ n.label }}</a>
+        {% endfor %}
+      </details>
       {% endif %}
     </nav>
+    <a class="mhelp" href="{{ url_for('my_groups' if role == 'teacher' else 'dashboard', yordam=1) }}">{{ icon('circle-help') }}Qanday ishlataman?</a>
   </aside>
   {% endif %}
 
   <div class="main">
     {% if session.user %}
     <header class="topbar">
-      <label for="navtoggle" class="burger" aria-label="Menyu">{{ icon('menu') }}</label>
       <form class="tsearch" action="{{ url_for('search') }}" method="get">
         {{ icon('search') }}
-        <input name="q" placeholder="Ism, telefon yoki guruh" aria-label="Qidirish" value="{{ request.args.get('q', '') }}">
+        <input name="q" placeholder="Ism, telefon yoki guruhni yozing" aria-label="Qidirish" value="{{ request.args.get('q', '') }}">
         <button type="button" class="kbd" onclick="openCmd()" title="Tezkor qidiruv">Ctrl K</button>
       </form>
       <div class="tuser">
@@ -125,18 +109,17 @@
   </div>
 </div>
 
-{% if session.user and role != 'teacher' %}
+{% if session.user %}
 <nav class="dock" aria-label="Tezkor menyu">
-  <a class="{{ 'on' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('house') }}Bosh</a>
-  <a class="{{ 'on' if ep.startswith('student') }}" href="{{ url_for('students') }}">{{ icon('graduation-cap') }}O'quvchi</a>
-  <a class="{{ 'on' if ep == 'schedule_page' }}" href="{{ url_for('schedule_page') }}">{{ icon('calendar-days') }}Jadval</a>
-  <a class="{{ 'on' if ep in ['payments', 'receipt', 'overdue', 'cash', 'expenses', 'profit', 'finance_insights', 'month_close'] }}" href="{{ url_for('payments') }}">{{ icon('wallet') }}Moliya</a>
-  <a class="{{ 'on' if ep.startswith('lead') }}" href="{{ url_for('leads') }}">{{ icon('target') }}Lidlar</a>
+  {% for n in nav.dock %}
+  <a class="{{ 'on' if n.on }}" href="{{ url_for(n.endpoint) }}">{{ icon(n.icon) }}{{ n.short }}</a>
+  {% endfor %}
+  <label for="navtoggle">{{ icon('menu') }}Menyu</label>
 </nav>
 {% endif %}
 
 {% if session.user %}
-<button type="button" class="ai-fab" id="aiFab" title="AI yordamchi">{{ icon('sparkles') }}AI yordamchi</button>
+<button type="button" class="ai-fab{{ ' desk' if nav.more }}" id="aiFab" title="AI yordamchi">{{ icon('sparkles') }}AI yordamchi</button>
 <div class="ai-chat-panel" id="aiPanel">
   <div class="ai-chat-head">
     <strong>{{ icon('sparkles') }}{{ product }} yordamchisi</strong>

@@ -1,16 +1,17 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}Kurslar — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_academic_tabs.html" %}
 <div class="head-row">
-  <h1>Kurslar</h1>
+  <div><h1>Kurslar</h1><p class="hint">Markazda nima o'qitiladi va oyiga qancha turadi.</p></div>
   {% if session.user.role in ['admin', 'manager'] %}
   <a class="btn primary" href="{{ url_for('course_add') }}">+ Yangi kurs</a>
   {% endif %}
 </div>
 <div class="card">
-  <table>
-    <thead><tr><th>Kod</th><th>Nomi</th><th>Davomiyligi</th><th>Oylik narx</th><th>Guruhlar</th><th>Amal</th></tr></thead>
+  <table class="stack">
+    <thead><tr><th>Kod</th><th>Nomi</th><th>Davomiyligi</th><th>Oylik narx</th><th>Guruhlar</th><th></th></tr></thead>
     <tbody>
       {% for c in courses %}
       <tr>
@@ -21,7 +22,7 @@
         <td>{{ c.group_count }} ta</td>
         <td>
           {% if session.user.role in ['admin', 'manager'] %}
-          <a class="btn sm" href="{{ url_for('course_edit', cid=c.id) }}">Tahrir</a>
+          <a class="btn sm" href="{{ url_for('course_edit', cid=c.id) }}">O'zgartirish</a>
           {% endif %}
         </td>
       </tr>

@@ -3,8 +3,9 @@
 {% block content %}
 <div class="head-row">
   <h1>{{ student.full_name }}</h1>
-  <div style="display:flex;gap:8px;">
-    <a class="btn" href="{{ url_for('student_edit', sid=student.id) }}">{{ icon('pencil') }} Tahrirlash</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a class="btn primary" href="{{ url_for('payments', yangi=1, oquvchi=student.id) }}">{{ icon('wallet') }} To'lov olish</a>
+    <a class="btn" href="{{ url_for('student_edit', sid=student.id) }}">{{ icon('pencil') }} O'zgartirish</a>
     <form method="post" action="{{ url_for('student_delete', sid=student.id) }}" onsubmit="return confirm('O\'chirilsinmi? To\'lov tarixi bor o\'quvchi arxivga o\'tkaziladi.')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn danger">O'chirish</button>
@@ -14,16 +15,16 @@
 
 <div class="grid-4">
   <div class="kpi"><div class="lbl">Telefon</div><div class="val" style="font-size:18px;">{{ student.phone }}</div><div class="sub">Ota-ona: {{ student.parent_phone or '—' }}</div></div>
-  <div class="kpi"><div class="lbl">Balans <a href="#hisob" style="font-size:12px;">(izohi)</a></div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | money }} so'm</div></div>
+  <div class="kpi"><div class="lbl">Hisobi <a href="#hisob">(nega shuncha?)</a></div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | hisob }}</div></div>
   <div class="kpi"><div class="lbl">Qo'shimcha xizmatlar</div><div class="val" style="font-size:14px;">{{ icon('utensils') }} {{ student.meal_fee | money }} · {{ icon('bus') }} {{ student.transport_fee | money }}</div><div class="sub">Oilaviy chegirma: {{ student.family_discount_pct|int }}%</div></div>
-  <div class="kpi"><div class="lbl">Filial & Holat</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ {'active': 'Faol', 'archived': 'Arxivda', 'graduated': 'Bitirgan', 'left': 'Ketgan', 'paused': 'Muzlatilgan'}.get(student.status, student.status) }}</div></div>
+  <div class="kpi"><div class="lbl">Filial va holati</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ {'active': 'Faol', 'archived': 'Arxivda', 'graduated': 'Bitirgan', 'left': 'Ketgan', 'paused': 'Muzlatilgan'}.get(student.status, student.status) }}</div></div>
 </div>
 
 <div class="grid-2">
   <div class="card">
     <h2>{{ icon('users-round') }} Guruhlari</h2>
     <table>
-      <thead><tr><th>Guruh</th><th>O'qituvchi</th><th>Narx / chegirma</th><th>Holat</th><th>Amal</th></tr></thead>
+      <thead><tr><th>Guruh</th><th>O'qituvchi</th><th>Narx / chegirma</th><th>Holat</th><th></th></tr></thead>
       <tbody>
         {% for e in enrollments %}
         <tr>
@@ -38,7 +39,7 @@
           <td>
             {% if session.user.role in ['admin', 'manager', 'receptionist'] and e.status in ['active', 'paused'] %}
             <details>
-              <summary class="btn sm">Harakat</summary>
+              <summary class="btn sm">O'zgartirish</summary>
               <form method="post" action="{{ url_for('enrollment_action', eid=e.id) }}" style="display:grid;gap:6px;margin-top:6px;min-width:220px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label>Sana <input type="date" name="date" value="{{ today_str }}" required></label>
@@ -167,7 +168,7 @@
     <button class="btn primary">+ Grafik qo'shish</button>
   </form>
   <table>
-    <thead><tr><th>Nomi</th><th>Muddati</th><th>Summa</th><th>Holat</th><th>Amal</th></tr></thead>
+    <thead><tr><th>Nomi</th><th>Muddati</th><th>Summa</th><th>Holat</th><th></th></tr></thead>
     <tbody>
       {% for i in installments %}
       <tr>
@@ -199,7 +200,7 @@
 </div>
 <div class="card" id="hisob">
   <div class="head-row" style="margin:0 0 10px;">
-    <h2 style="margin:0;">{{ icon('notebook-text') }} Balans izohi (hisob daftari)</h2>
+    <h2 style="margin:0;">{{ icon('notebook-text') }} Nega hisobi shuncha?</h2>
     {% if (ledger_total - (student.balance|float))|abs >= 1 %}
       <span class="badge bad">Balans ({{ student.balance | money }}) yozuvlar yig'indisidan ({{ ledger_total | money }}) farq qiladi</span>
     {% else %}
@@ -207,7 +208,7 @@
     {% endif %}
   </div>
   <table>
-    <thead><tr><th>Sana</th><th>Turi</th><th>Izoh</th><th>Guruh</th><th>Summa</th><th>Balans</th><th>Kim</th></tr></thead>
+    <thead><tr><th>Sana</th><th>Turi</th><th>Izoh</th><th>Guruh</th><th>Summa</th><th>Qoldiq</th><th>Kim</th></tr></thead>
     <tbody>
       {% for r in statement|reverse %}
       <tr>

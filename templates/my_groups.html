@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}Mening guruhlarim — {{ site.school_name }}{% endblock %}
 {% block content %}
+{% include "_tour_ask.html" %}
 <div class="head-row"><h1>Mening guruhlarim</h1><a class="btn" href="{{ url_for('schedule_page') }}">{{ icon('calendar-days') }} Jadval</a></div>
 {% if groups %}
 <div class="mg-grid">
@@ -24,7 +26,7 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="card"><p style="margin:0;">Sizga hali guruh biriktirilmagan. Direktor yoki menejerga murojaat qiling.</p></div>
+<div class="card">{{ empty('book-open', "Sizga hali guruh berilmagan", "Direktor yoki menejer guruhga sizni ustoz qilib belgilasa, shu yerda chiqadi.") }}</div>
 {% endif %}
 <style>
   .mg-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:16px; }

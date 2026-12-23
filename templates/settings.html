@@ -2,17 +2,17 @@
 {% block title %}Sozlamalar{% endblock %}
 {% block content %}
 {% include "_admin_tabs.html" %}
-<h1>Maktab sozlamalari</h1>
+<h1>Markaz haqida</h1>
 <div class="card">
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-grid">
-      <div class="fg"><label>Maktab nomi</label><input name="school_name" value="{{ site.school_name }}"></div>
-      <div class="fg"><label>Taglavha</label><input name="school_subtitle" value="{{ site.school_subtitle }}"></div>
+      <div class="fg"><label>Markaz nomi</label><input name="school_name" value="{{ site.school_name }}"></div>
+      <div class="fg"><label>Nomi ostidagi yozuv</label><input name="school_subtitle" value="{{ site.school_subtitle }}"></div>
       <div class="fg"><label>Telefon</label><input name="school_phone" value="{{ site.school_phone }}"></div>
       <div class="fg"><label>Manzil</label><input name="school_address" value="{{ site.school_address }}"></div>
     </div>
-    <div class="fg"><label>Footer matni</label><input name="footer_text" value="{{ site.footer_text }}"></div>
+    <div class="fg"><label>Sahifa pastidagi yozuv</label><input name="footer_text" value="{{ site.footer_text }}"></div>
     {% if multi_tenant %}
     <div class="grid-2">
       <div class="fg"><label>Telegram chat ID (xabarlar markazingiz chatiga boradi)</label><input name="telegram_chat_id" value="{{ site.telegram_chat_id or '' }}" placeholder="-100..."></div>

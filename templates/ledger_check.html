@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Balans tekshiruvi — {{ site.school_name }}{% endblock %}
+{% block title %}Hisobni tekshirish — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_finance_tabs.html" %}
-<h1>Balans tekshiruvi</h1>
+<h1>Hisobni tekshirish</h1>
 <p style="color:var(--muted);">Har bir o'quvchining balansi hisob daftaridagi yozuvlar (oylik hisoblar, to'lovlar, qaytarishlar, tuzatishlar) yig'indisi bilan solishtiriladi.</p>
 <div class="card">
   {% if rows %}
   <p><span class="badge bad">{{ rows|length }} ta o'quvchida farq bor</span> Farq odatda balans bazada qo'lda o'zgartirilganda paydo bo'ladi. Avval o'quvchi sahifasidagi yozuvlarni tekshiring.</p>
   <table>
-    <thead><tr><th>O'quvchi</th><th>Balans</th><th>Yozuvlar yig'indisi</th><th>Farq</th><th>Amal</th></tr></thead>
+    <thead><tr><th>O'quvchi</th><th>Balans</th><th>Yozuvlar yig'indisi</th><th>Farq</th><th></th></tr></thead>
     <tbody>
       {% for r in rows %}
       <tr>

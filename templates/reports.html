@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Hisobotlar Markazi — {{ site.school_name }}{% endblock %}
+{% block title %}Hisobotlar — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
-  <h1>Hisobotlar</h1>
-  <a class="btn primary" href="{{ url_for('assistant_page') }}">{{ icon('sparkles') }} AI Tahlil Markazi</a>
+  <div><h1>Hisobotlar</h1><p class="hint">Kerakli ro'yxatni Excel faylda yuklab oling.</p></div>
+  <a class="btn" href="{{ url_for('assistant_page') }}">{{ icon('sparkles') }} AI tahlil</a>
 </div>
 
 <div class="grid-4">
-  <div class="card"><h2>{{ icon('graduation-cap') }} O'quvchilar</h2><p style="color:var(--muted);font-size:13px;">Barcha o'quvchilar va balanslar</p><a class="btn primary sm" href="{{ url_for('rep_students') }}">Yuklab olish (.xlsx)</a></div>
-  <div class="card"><h2>{{ icon('wallet') }} To'lovlar</h2><p style="color:var(--muted);font-size:13px;">Kirim, usul va cheklar</p><a class="btn primary sm" href="{{ url_for('rep_payments') }}">Yuklab olish (.xlsx)</a></div>
-  <div class="card"><h2>{{ icon('hourglass') }} Qarzdorlar</h2><p style="color:var(--muted);font-size:13px;">Balansi manfiy o'quvchilar</p><a class="btn primary sm" href="{{ url_for('rep_debtors') }}">Yuklab olish (.xlsx)</a></div>
-  <div class="card"><h2>{{ icon('presentation') }} O'qituvchilar</h2><p style="color:var(--muted);font-size:13px;">Maosh va guruhlar hisobi</p><a class="btn primary sm" href="{{ url_for('rep_teachers') }}">Yuklab olish (.xlsx)</a></div>
-  <div class="card"><h2>{{ icon('users') }} Guruhlar</h2><p style="color:var(--muted);font-size:13px;">To'lish darajasi va reja</p><a class="btn primary sm" href="{{ url_for('rep_groups') }}">Yuklab olish (.xlsx)</a></div>
-  <div class="card"><h2>{{ icon('calendar-check') }} Davomat</h2><p style="color:var(--muted);font-size:13px;">Oxirgi 2000 ta dars davomati</p><a class="btn primary sm" href="{{ url_for('rep_attendance') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>{{ icon('graduation-cap') }} O'quvchilar</h2><p style="color:var(--muted);font-size:13px;">Hamma o'quvchi va hisobi</p><a class="btn sm" href="{{ url_for('rep_students') }}">Yuklab olish</a></div>
+  <div class="card"><h2>{{ icon('wallet') }} To'lovlar</h2><p style="color:var(--muted);font-size:13px;">Kirim, usul va cheklar</p><a class="btn sm" href="{{ url_for('rep_payments') }}">Yuklab olish</a></div>
+  <div class="card"><h2>{{ icon('hourglass') }} Qarzdorlar</h2><p style="color:var(--muted);font-size:13px;">Kim qancha qarzdor</p><a class="btn sm" href="{{ url_for('rep_debtors') }}">Yuklab olish</a></div>
+  <div class="card"><h2>{{ icon('presentation') }} O'qituvchilar</h2><p style="color:var(--muted);font-size:13px;">Maosh va guruhlar hisobi</p><a class="btn sm" href="{{ url_for('rep_teachers') }}">Yuklab olish</a></div>
+  <div class="card"><h2>{{ icon('users') }} Guruhlar</h2><p style="color:var(--muted);font-size:13px;">To'lish darajasi va reja</p><a class="btn sm" href="{{ url_for('rep_groups') }}">Yuklab olish</a></div>
+  <div class="card"><h2>{{ icon('calendar-check') }} Davomat</h2><p style="color:var(--muted);font-size:13px;">Oxirgi 2000 ta dars davomati</p><a class="btn sm" href="{{ url_for('rep_attendance') }}">Yuklab olish</a></div>
   {% if session.user.role in ['admin', 'accountant'] %}
-  <div class="card"><h2>{{ icon('trending-up') }} Foyda (P&L)</h2><p style="color:var(--muted);font-size:13px;">Tushum, xarajat va sof foyda</p><a class="btn primary sm" href="{{ url_for('rep_profit') }}">Yuklab olish (.xlsx)</a></div>
+  <div class="card"><h2>{{ icon('trending-up') }} Foyda</h2><p style="color:var(--muted);font-size:13px;">Tushum, xarajat va sof foyda</p><a class="btn sm" href="{{ url_for('rep_profit') }}">Yuklab olish</a></div>
   {% endif %}
 </div>
 
 <div class="grid-2">
   <div class="card">
-    <h2>{{ icon('book-open') }} Kurslar kesimida samaradorlik</h2>
+    <h2>{{ icon('book-open') }} Kurslar bo'yicha</h2>
     <table>
       <thead><tr><th>Kurs</th><th>Guruhlar</th><th>O'quvchilar</th><th>Oylik reja</th></tr></thead>
       <tbody>

@@ -1,17 +1,19 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}O'quvchilar — {{ site.school_name }}{% endblock %}
 {% block content %}
 <div class="head-row">
   <h1>O'quvchilar</h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a class="btn" href="{{ url_for('students_import') }}">{{ icon('file-spreadsheet') }} Excel Import</a>
+    <a class="btn" href="{{ url_for('students_import') }}">{{ icon('file-spreadsheet') }} Excel'dan yuklash</a>
     <button type="button" class="btn primary" onclick="document.getElementById('addStuModal').classList.add('open')">+ Yangi o'quvchi</button>
   </div>
 </div>
 
+{% if students %}
 <div class="card">
   <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
-    <input id="liveSearch" value="{{ q }}" placeholder="Tezkor qidiruv (ism, telefon, guruh)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:260px;background:var(--bg);color:var(--ink);">
+    <input id="liveSearch" value="{{ q }}" placeholder="Ism, telefon yoki guruh" style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:260px;background:var(--bg);color:var(--ink);">
     <div class="filter-pills">
       <button type="button" class="pill on" onclick="setFilter('all', this)">Barchasi</button>
       <button type="button" class="pill" onclick="setFilter('debt', this)">{{ icon('clock') }} Qarzdorlar</button>
@@ -19,9 +21,9 @@
     </div>
   </div>
 
-  <table id="stuTable">
+  <table id="stuTable" class="stack">
     <thead>
-      <tr><th>Ism Familiya</th><th>Telefon</th><th>Guruhlar</th><th class="hide-sm">Xizmatlar</th><th>Balans</th><th>Amal</th></tr>
+      <tr><th>Ism Familiya</th><th>Telefon</th><th>Guruhlar</th><th class="hide-sm">Xizmatlar</th><th>Hisobi</th><th></th></tr>
     </thead>
     <tbody>
       {% for s in students %}
@@ -42,21 +44,24 @@
           {% if s.meal_fee == 0 and s.transport_fee == 0 %}—{% endif %}
         </td>
         <td>
-          {% if s.balance < 0 %}<span class="badge bad">{{ s.balance | money }} so'm</span>
-          {% elif s.balance > 0 %}<span class="badge ok">+{{ s.balance | money }} so'm</span>
-          {% else %}<span class="badge">0 so'm</span>{% endif %}
+          {% if s.balance < 0 %}<span class="badge bad">{{ s.balance | hisob }}</span>
+          {% elif s.balance > 0 %}<span class="badge ok">{{ s.balance | hisob }}</span>
+          {% else %}<span class="badge">{{ s.balance | hisob }}</span>{% endif %}
         </td>
-        <td><a class="btn sm" href="{{ url_for('student_edit', sid=s.id) }}">Tahrir</a></td>
+        <td><a class="btn sm" href="{{ url_for('student_edit', sid=s.id) }}">O'zgartirish</a></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+{% else %}
+<div class="card">{{ empty('graduation-cap', "Hali o'quvchi yo'q", "Ro'yxatingiz Excel'da bo'lsa, hammasini birdaniga yuklang. Bittadan qo'shish uchun tepadagi tugmani bosing.", url_for('students_import'), "Excel'dan yuklash") }}</div>
+{% endif %}
 
-<div class="modal-backdrop" id="addStuModal">
+<div class="modal-backdrop" id="addStuModal" data-new>
   <div class="modal-box" style="max-width:560px;">
     <div class="modal-head">
-      <h2 style="margin:0;">{{ icon('graduation-cap') }} Tezkor o'quvchi qo'shish</h2>
+      <h2 style="margin:0;">{{ icon('graduation-cap') }} Yangi o'quvchi</h2>
       <button type="button" class="modal-close" onclick="document.getElementById('addStuModal').classList.remove('open')">{{ icon('x') }}</button>
     </div>
     <form method="post" action="{{ url_for('student_add') }}">
@@ -102,7 +107,7 @@
     btn.classList.add('on');
     applyStuFilter();
   }
-  searchEl.addEventListener('input', applyStuFilter);
+  if (searchEl) { searchEl.addEventListener('input', applyStuFilter); if (searchEl.value) applyStuFilter(); }
   document.getElementById('addStuModal').addEventListener('click', function(e) {
     if (e.target === this) this.classList.remove('open');
   });

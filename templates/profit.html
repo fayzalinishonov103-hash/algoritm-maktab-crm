@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Foyda va Moliyaviy Hisob-kitob — {{ site.school_name }}{% endblock %}
+{% block title %}Foyda — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_finance_tabs.html" %}
 <div class="head-row">
-  <h1>Moliyaviy hisob-kitob</h1>
+  <div><h1>Foyda</h1><p class="hint">Tushgan puldan xarajat va maoshlar ayirilgani.</p></div>
   <form method="get" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
     <input type="date" name="from" value="{{ rep.date_from }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
     <input type="date" name="to" value="{{ rep.date_to }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">

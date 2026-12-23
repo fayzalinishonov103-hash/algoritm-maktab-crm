@@ -273,7 +273,7 @@ def month_checklist(month, today=None):
     n = int(query("SELECT COUNT(*) AS c FROM monthly_charges WHERE period_month = %s AND charge_type = 'tuition'",
                   (month,), one=True)["c"])
     if not n:
-        items.append(("bad", "Bu oy uchun o'qish haqi hisoblanmagan (Moliya → Oylikni hisoblash)."))
+        items.append(("bad", "Bu oy uchun o'qish haqi hisoblanmagan (To'lovlar sahifasida «Oylikni hisoblash»ni bosing)."))
     closed_days = {str(r["closing_date"])[:10] for r in query(
         "SELECT closing_date FROM cash_closings WHERE closing_date BETWEEN %s AND %s AND branch_key = 0",
         (first.isoformat(), last.isoformat()))}

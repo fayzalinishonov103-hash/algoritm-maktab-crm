@@ -56,8 +56,80 @@
     requestAnimationFrame(step);
   });
 
+  /* Telefonda kartochkaga aylanadigan jadval: har bir katakka ustun nomi yoziladi, bo'sh kataklar yashiriladi */
+  document.querySelectorAll('table.stack').forEach((t) => {
+    const names = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => [...tr.cells].forEach((td, i) => { if (names[i] && td.colSpan === 1) td.dataset.l = names[i]; if (td.textContent.trim() === '—') td.classList.add('hide-sm'); }));
+  });
+
   /* Tanlangan ichki bo'lim telefonda ko'rinib tursin */
   document.querySelectorAll('.subtabs a.on').forEach((a) => { const p = a.parentElement; p.scrollLeft = a.offsetLeft - p.clientWidth / 2 + a.offsetWidth / 2; });
+
+  /* "Yana" ro'yxati: tashqarisi yoki Esc bosilsa yopiladi */
+  const closePops = (except) => document.querySelectorAll('.pop[open]').forEach((d) => { if (d !== except) d.open = false; });
+  document.addEventListener('click', (e) => closePops(e.target.closest('.pop')));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(); });
+
+  /* ?yangi=1 bilan kelinganda qo'shish oynasi darrov ochiladi */
+  const params = new URLSearchParams(location.search), fresh = document.querySelector('[data-new]');
+  if (params.has('yangi') && fresh) { fresh.classList.add('open'); const who = $('paySt'); if (who && params.get('oquvchi')) who.value = params.get('oquvchi'); const f = fresh.querySelector('input:not([type=hidden]), select'); if (f) f.focus(); }
+
+  /* Uzun ro'yxatdan ism yozib tanlash */
+  document.querySelectorAll('[data-pick]').forEach((inp) => {
+    const sel = $(inp.dataset.pick), all = [...sel.options];
+    inp.addEventListener('input', () => {
+      const q = inp.value.toLowerCase().trim();
+      sel.replaceChildren(...all.filter((o) => !q || !o.value || o.text.toLowerCase().includes(q)));
+      const hits = [...sel.options].filter((o) => o.value);
+      sel.value = q && hits.length ? hits[0].value : '';
+    });
+  });
+
+  /* Yo'l-yo'riq: asosiy joylar navbatma-navbat yoritiladi */
+  const TOUR = [
+    ['.acts-big', "Eng ko'p kerak bo'ladigan ishlar", "To'lov olish, o'quvchi qo'shish, davomat. Bosing va boshlang."],
+    ['.mg-card', 'Sizning guruhingiz', 'Davomat va baholar shu tugmalarda. Bugun darsi bor guruh birinchi turadi.'],
+    ['.todo', "Bugun e'tibor bering", "Kimga qo'ng'iroq qilish kerakligi shu yerda chiqadi. Bosilsa, ro'yxat ochiladi."],
+    ['.tsearch', 'Tez topish', "O'quvchi ismini yoki telefonini yozing va Enter bosing."],
+    ['.side', "Hamma bo'limlar", "Kerakli bo'lim shu menyuda. Kam ishlatiladiganlari «Yana» ichida."],
+    ['.dock', "Hamma bo'limlar", "Asosiy bo'limlar pastda turadi, qolganlari «Menyu» ichida."],
+  ];
+  const askBox = $('tourAsk');
+  if (askBox) {
+    const seen = () => { localStorage.setItem('edu_tour', '1'); askBox.hidden = true; };
+    const start = () => {
+      seen();
+      const steps = TOUR.map(([s, t, x]) => [document.querySelector(s), t, x]).filter(([el]) => {
+        const r = el && el.getBoundingClientRect(); return r && r.width && r.right > 0;
+      });
+      const ring = document.createElement('div'), stop = document.createElement('div'), tip = document.createElement('div');
+      ring.className = 'tour-ring'; stop.className = 'tour-stop'; tip.className = 'tour-tip'; tip.setAttribute('role', 'dialog'); tip.setAttribute('aria-live', 'polite');
+      const title = document.createElement('b'), text = document.createElement('p'), row = document.createElement('div'), count = document.createElement('span'), skip = document.createElement('button'), next = document.createElement('button');
+      skip.className = 'btn'; skip.textContent = 'Yopish'; next.className = 'btn primary'; row.append(count, skip, next); tip.append(title, text, row);
+      document.body.append(stop, ring, tip);
+      let i = 0;
+      const place = () => {
+        const el = steps[i][0], r = el.getBoundingClientRect(), fixed = !!el.closest('.side, .dock, .topbar'), pad = fixed ? 0 : 8;
+        ring.classList.toggle('fix', fixed);
+        ring.style.top = r.top + (fixed ? 0 : scrollY) - pad + 'px'; ring.style.left = r.left + (fixed ? 0 : scrollX) - pad + 'px';
+        ring.style.width = r.width + pad * 2 + 'px'; ring.style.height = r.height + pad * 2 + 'px';
+        tip.classList.toggle('up', r.bottom > innerHeight - 230 && r.top > 230);
+      };
+      const show = () => {
+        title.textContent = steps[i][1]; text.textContent = steps[i][2]; count.textContent = `${i + 1} / ${steps.length}`;
+        next.textContent = i === steps.length - 1 ? 'Tushunarli' : 'Keyingi';
+        steps[i][0].scrollIntoView({ block: 'center', behavior: 'instant' }); place(); next.focus({ preventScroll: true });
+      };
+      const end = () => { ring.remove(); stop.remove(); tip.remove(); removeEventListener('resize', place); document.removeEventListener('keydown', key); scrollTo({ top: 0 }); };
+      const key = (e) => { if (e.key === 'Escape') end(); };
+      next.addEventListener('click', () => { i += 1; if (i < steps.length) show(); else end(); });
+      skip.addEventListener('click', end); addEventListener('resize', place); document.addEventListener('keydown', key);
+      if (steps.length) show(); else end();
+    };
+    askBox.querySelector('[data-tour-start]').addEventListener('click', start);
+    askBox.querySelector('[data-tour-skip]').addEventListener('click', seen);
+    if (params.has('yordam')) start(); else if (!localStorage.getItem('edu_tour')) askBox.hidden = false;
+  }
 
   /* AI yordamchi */
   const fab = $('aiFab'), panel = $('aiPanel'), form = $('aiForm'), input = $('aiInput'), msgs = $('aiMessages');
@@ -128,5 +200,5 @@
 
   /* Telefonda menyu tashqarisiga bosilsa yopiladi */
   const nav = $('navtoggle');
-  if (nav) document.addEventListener('click', (e) => { if (nav.checked && !e.target.closest('.side, .burger, #navtoggle')) nav.checked = false; });
+  if (nav) document.addEventListener('click', (e) => { if (nav.checked && !e.target.closest('.side, .dock label, #navtoggle')) nav.checked = false; });
 })();

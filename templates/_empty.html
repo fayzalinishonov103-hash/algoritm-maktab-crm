@@ -1,0 +1,9 @@
+{# Bo'sh ro'yxat: nima uchun bo'sh va keyin nima qilish kerak. #}
+{% macro empty(name, title, text='', url='', btn='') %}
+<div class="blank">
+  <span class="blank-ico">{{ icon(name) }}</span>
+  <b>{{ title }}</b>
+  {% if text %}<p>{{ text }}</p>{% endif %}
+  {% if url %}<a class="btn primary" href="{{ url }}">{{ btn }}</a>{% endif %}
+</div>
+{% endmacro %}

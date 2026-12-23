@@ -383,3 +383,35 @@ def test_old_brand_not_shown(A, client):
     login(client, "admin", "admin123")
     for url in ("/", "/login", "/students", "/payments"):
         assert "Algoritm" not in client.get(url).get_data(as_text=True).replace("Algoritmlar", "")
+
+
+def test_menu_has_only_allowed_pages(A):
+    """Har bir lavozim menyusidagi sahifa o'sha lavozimga ochiq bo'lsin."""
+    from conftest import login
+    for user, pw, role in (("admin", "admin123", "admin"), ("manager", "manager123", "manager"), ("qabul", "qabul123", "receptionist"),
+                           ("buxgalter", "bux123", "accountant"), ("teacher", "teacher123", "teacher")):
+        c = A.app.test_client()
+        login(c, user, pw)
+        with A.app.test_request_context():
+            menu = A.nav_menu(role)
+            urls = {A.url_for(n["endpoint"]) for part in menu.values() for n in part}
+        assert urls
+        for u in urls:
+            assert c.get(u).status_code == 200, (role, u)
+
+
+def test_setup_steps_until_done(A, monkeypatch):
+    """Yangi markazda birinchi qadamlar chiqadi, hammasi bajarilsa yo'qoladi."""
+    have = {"courses": 1, "teachers": 0, "study_groups": 0, "students": 0, "payments": 0}
+    with A.app.test_request_context():
+        monkeypatch.setattr(A, "query", lambda *a, **k: have)
+        assert [s["done"] for s in A._setup_steps("admin")] == [True, False, False, False, False]
+        assert A._setup_steps("receptionist") == []
+        have.update({k: 1 for k in have})
+        assert A._setup_steps("admin") == []
+
+
+def test_balance_in_plain_words(A):
+    assert A.account_state_filter(-300000) == "300 000 so'm qarz"
+    assert A.account_state_filter(0) == "Qarzi yo'q"
+    assert A.account_state_filter(50000) == "50 000 so'm oldindan"

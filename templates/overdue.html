@@ -1,24 +1,28 @@
 {% extends "base.html" %}
+{% from "_empty.html" import empty with context %}
 {% block title %}Qarzdorlar — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_finance_tabs.html" %}
 <div class="head-row">
-  <h1>Qarzdorlar bilan ishlash</h1>
+  <div><h1>Qarzdorlar</h1><p class="hint">Bugun kimga qo'ng'iroq qilish kerak. Gaplashgach, natijasini yozib qo'ying.</p></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
     {% if session.user.role in ['admin', 'manager', 'accountant'] %}<a class="btn" href="{{ url_for('rep_debtors') }}">{{ icon('download') }} Excel</a>{% endif %}
     <form method="post" action="{{ url_for('overdue_remind') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn">{{ icon('send') }} Ro'yxatni markaz chatiga</button>
+      <button class="btn">{{ icon('send') }} Ro'yxatni Telegramga</button>
     </form>
   </div>
 </div>
 <div class="grid-4">
   <div class="kpi"><div class="lbl">Qarzdorlar</div><div class="val">{{ summary.count }} nafar</div></div>
   <div class="kpi"><div class="lbl">Jami qarz</div><div class="val" style="color:var(--red);">{{ summary.total | money }} so'm</div></div>
+</div>
+<details class="fold"><summary>Qarz qachondan beri turibdi</summary>
+<div class="grid-4">
   {% for label, a in aging.items() %}
   <div class="kpi"><div class="lbl">Qarz muddati {{ label }}</div><div class="val" style="font-size:18px;">{{ a.total | money }}</div><div class="sub">{{ a.count }} nafar</div></div>
   {% endfor %}
-</div>
+</div></details>
 <div class="subtabs">
   <a class="{{ 'on' if tab == 'bugun' }}" href="{{ url_for('overdue', tab='bugun') }}">{{ icon('phone') }} Bugun qo'ng'iroq ({{ counts.bugun }})</a>
   <a class="{{ 'on' if tab == 'vada' }}" href="{{ url_for('overdue', tab='vada') }}">{{ icon('handshake') }} Va'da berganlar ({{ counts.vada }})</a>
@@ -27,24 +31,26 @@
 </div>
 <div class="card">
   {% if rows %}
-  <table>
-    <thead><tr><th>O'quvchi</th><th>Qarz</th><th>Qachondan</th><th>Oxirgi aloqa</th><th>Va'da</th><th>Natijani yozish</th></tr></thead>
+  <table class="stack">
+    <thead><tr><th>O'quvchi</th><th>Qarz</th><th>Qachondan</th><th>Oxirgi aloqa</th><th>Va'da</th><th></th></tr></thead>
     <tbody>
       {% for d in rows %}
       <tr>
         <td><a href="{{ url_for('student_view', sid=d.id) }}"><b>{{ d.full_name }}</b></a>
           {% if d.status != 'active' %}<span class="badge warn">Arxivda</span>{% endif %}<br>
-          <small>{{ d.phone or '' }}{% if d.parent_phone %} · ota-ona {{ d.parent_phone }}{% endif %}</small>
+          {% if d.phone %}<a class="tel nowrap" href="tel:{{ d.phone|replace(' ', '')|replace('-', '') }}">{{ icon('phone') }} {{ d.phone }}</a>{% endif %}
+          {% if d.parent_phone %}<br><small>ota-ona</small> <a class="tel nowrap" href="tel:{{ d.parent_phone|replace(' ', '')|replace('-', '') }}">{{ d.parent_phone }}</a>{% endif %}
           {% if d.today_reason %}<br><span class="badge warn">{{ d.today_reason }}</span>{% endif %}</td>
         <td><span class="badge bad">{{ d.debt | money }}</span><br>
           <small>{% if d.last_payment %}oxirgi to'lov {{ d.last_payment.strftime('%d.%m.%Y') }}{% else %}to'lov yo'q{% endif %}</small></td>
         <td>{% if d.since %}{{ d.since.strftime('%d.%m.%Y') }}<br><small>{{ d.days }} kun</small>{% else %}—{% endif %}</td>
         <td>{% if d.last %}{{ results.get(d.last.result, d.last.result) }}<br>
           <small>{{ d.last.created_at|string|truncate(10, True, '') }}{% if d.last.user_name %}, {{ d.last.user_name }}{% endif %}{% if d.last.note %}: {{ d.last.note }}{% endif %}</small>
-          {% if d.next_contact %}<br><small>Keyingi: {{ d.next_contact.strftime('%d.%m') }}</small>{% endif %}{% else %}<small>yo'q</small>{% endif %}</td>
+          {% if d.next_contact %}<br><small>Keyingi: {{ d.next_contact.strftime('%d.%m') }}</small>{% endif %}{% else %}—{% endif %}</td>
         <td>{% if d.promise %}{{ d.promise.promise_date|string|truncate(10, True, '') }}{% if d.promise.promise_amount %}<br><small>{{ d.promise.promise_amount | money }} so'm</small>{% endif %}<br>
           <span class="badge {{ 'ok' if d.promise_status == 'bajarildi' else ('bad' if d.promise_status == 'buzildi' else '') }}">{{ d.promise_status }}</span>{% else %}—{% endif %}</td>
-        <td style="min-width:260px;">
+        <td style="min-width:200px;">
+          <details class="fold in"><summary class="btn sm primary">{{ icon('pencil') }} Natijani yozish</summary>
           <form method="post" action="{{ url_for('overdue_action', sid=d.id) }}" style="display:grid;gap:6px;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <select name="result" required>
@@ -56,9 +62,9 @@
             </div>
             <input name="note" placeholder="Izoh">
             <div style="display:flex;gap:6px;">
-              <button class="btn primary" style="flex:1;">Yozish</button>
+              <button class="btn primary" style="flex:1;">Saqlash</button>
             </div>
-          </form>
+          </form></details>
           {% if bot_ready and d.tg_linked %}
           <form method="post" action="{{ url_for('overdue_remind_parent', sid=d.id) }}" style="margin-top:6px;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -71,7 +77,7 @@
     </tbody>
   </table>
   {% else %}
-  <p style="margin:0;">{% if tab == 'bugun' %}Bugun qo'ng'iroq qilinadigan qarzdor yo'q.{% else %}Ro'yxat bo'sh.{% endif %}</p>
+  {{ empty('circle-check', "Bugun qo'ng'iroq qilinadigan qarzdor yo'q" if tab == 'bugun' else "Ro'yxat bo'sh") }}
   {% endif %}
 </div>
 <p style="font-size:12px;opacity:.7;">Bugungi ro'yxatga hali bog'lanilmaganlar, va'dasi buzilganlar va qayta qo'ng'iroq kuni kelganlar tushadi. Natija yozilganda keyingi qo'ng'iroq kuni o'zi belgilanadi: javob bermasa ertaga, va'da bersa va'da kunining ertasiga.</p>

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Kunlik kassa — {{ site.school_name }}{% endblock %}
+{% block title %}Kassa — {{ site.school_name }}{% endblock %}
 {% block content %}
 {% include "_finance_tabs.html" %}
 <div class="head-row">
-  <h1>Kunlik kassa</h1>
+  <div><h1>Kassa</h1><p class="hint">Kun oxirida naqd pulni sanang va shu yerdagi son bilan solishtiring.</p></div>
   <form method="get" style="display:flex;gap:6px;align-items:center;">
     <input type="date" name="date" value="{{ day }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;">
     {% if branches %}
