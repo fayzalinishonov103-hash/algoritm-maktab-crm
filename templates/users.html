@@ -4,7 +4,7 @@
 {% include "_admin_tabs.html" %}
 <h1>Xodimlar va rollar</h1>
 <div class="card">
-  <h2>➕ Yangi xodim qo'shish</h2>
+  <h2>{{ icon('plus') }} Yangi xodim qo'shish</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-grid">

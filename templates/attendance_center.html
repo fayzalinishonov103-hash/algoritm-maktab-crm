@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">✅ Maktab Davomat Markazi</h1>
+    <h1 style="margin-bottom:4px;">Davomat</h1>
     <div style="color:var(--muted);font-size:13px;">Barcha guruhlar bo'yicha kunlik davomat nazorati va darsga kelmaganlar hisoboti.</div>
   </div>
   <form method="get" style="display:flex;gap:8px;align-items:center;">
@@ -13,21 +13,21 @@
 </div>
 
 <div class="grid-4">
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Jami belgilangan</div><span class="kpi-ico">📋</span></div><div class="val">{{ total_marked }}</div></div>
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Keldi / Kechikdi</div><span class="kpi-ico">✅</span></div><div class="val" style="color:var(--accent);">{{ counts.get('keldi', 0) + counts.get('kechikdi', 0) }} ({{ att_pct }}%)</div></div>
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Kelmadi</div><span class="kpi-ico">❌</span></div><div class="val" style="color:var(--red);">{{ counts.get('kelmadi', 0) }}</div></div>
-  <div class="kpi"><div class="kpi-top"><div class="lbl">Sababli</div><span class="kpi-ico">🟡</span></div><div class="val" style="color:var(--warn);">{{ counts.get('sababli', 0) }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Jami belgilangan</div><span class="kpi-ico">{{ icon('clipboard-list') }}</span></div><div class="val">{{ total_marked }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Keldi / Kechikdi</div><span class="kpi-ico">{{ icon('calendar-check') }}</span></div><div class="val" style="color:var(--accent);">{{ counts.get('keldi', 0) + counts.get('kechikdi', 0) }} ({{ att_pct }}%)</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Kelmadi</div><span class="kpi-ico">{{ icon('user-round-x') }}</span></div><div class="val" style="color:var(--red);">{{ counts.get('kelmadi', 0) }}</div></div>
+  <div class="kpi"><div class="kpi-top"><div class="lbl">Sababli</div><span class="kpi-ico">{{ icon('circle-alert') }}</span></div><div class="val" style="color:var(--warn);">{{ counts.get('sababli', 0) }}</div></div>
 </div>
 
 <div class="grid-2">
   <div class="card">
     <div class="head-row" style="margin-bottom:10px;">
-      <h2 style="margin:0;">❌ Darsga kelmaganlar ({{ absentees|length }})</h2>
+      <h2 style="margin:0;">{{ icon('user-round-x') }} Darsga kelmaganlar ({{ absentees|length }})</h2>
       {% if absentees %}
       <form method="post" action="{{ url_for('attendance_notify_absent') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="date" value="{{ target_date }}">
-        <button class="btn sm primary">📲 Telegramga yuborish</button>
+        <button class="btn sm primary">{{ icon('send') }} Telegramga yuborish</button>
       </form>
       {% endif %}
     </div>
@@ -45,12 +45,12 @@
       </tbody>
     </table>
     {% else %}
-    <p style="color:var(--muted);">Ushbu sanada kelmaganlar yo'q 🎉</p>
+    <p style="color:var(--muted);">Ushbu sanada kelmaganlar yo'q</p>
     {% endif %}
   </div>
 
   <div class="card">
-    <h2>🧩 Guruhlar bo'yicha davomat</h2>
+    <h2>{{ icon('users') }} Guruhlar bo'yicha davomat</h2>
     <table>
       <thead><tr><th>Guruh</th><th>Ustoz</th><th>Keldi / Jami</th><th>Kelmadi</th><th>Amal</th></tr></thead>
       <tbody>

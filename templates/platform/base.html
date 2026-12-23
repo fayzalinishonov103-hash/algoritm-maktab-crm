@@ -7,22 +7,23 @@
 <link rel="icon" href="{{ url_for('static', filename='brand/favicon.svg') }}" type="image/svg+xml">
 <link rel="icon" href="{{ url_for('static', filename='brand/favicon.ico') }}" sizes="any">
 <title>{% block title %}Boshqaruv paneli{% endblock %} · {{ product }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='fonts.css', v=static_v) }}">
 <style>
-  :root { --bg:#f5f6fa; --card:#fff; --text:#1d2433; --muted:#6b7385; --line:#e3e6ee; --accent:#2f5bea;
+  :root { --bg:#f1f4fa; --card:#fff; --text:#0f1b33; --muted:#5a6780; --line:#dfe6f2; --accent:#2563eb;
           --ok:#1f8a4c; --warn:#b26a00; --bad:#b3261e; }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
-  header { background:#1d2433; color:#fff; padding:12px 24px; display:flex; gap:20px; align-items:center; }
+  body { margin:0; font:500 14.5px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#0f1b33; color:#fff; padding:12px 24px; display:flex; gap:20px; align-items:center; }
   header a { color:#cfd6e6; text-decoration:none; } header a:hover { color:#fff; }
   header strong { margin-right:auto; }
   main { max-width:1180px; margin:24px auto; padding:0 16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:18px; }
-  h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:16px; margin:0 0 12px; }
+  .card { background:var(--card); border-radius:20px; padding:22px; box-shadow:0 10px 30px -18px rgba(15,27,51,.22); margin-bottom:18px; }
+  h1 { letter-spacing:-.035em; font-weight:800; font-size:26px; margin:0 0 16px; } h2 { font-size:16px; margin:0 0 12px; }
   table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+  th { color:var(--muted); font-weight:600; font-size:12px;  }
   td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
   .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
-  .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .stat { background:var(--card); border-radius:16px; padding:16px; }
   .stat b { display:block; font-size:22px; } .stat span { color:var(--muted); font-size:12px; }
   .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; background:#eef1f7; color:#3b4256; }
   .lv-active, .lv-trial { background:#e6f4ec; color:var(--ok); }
@@ -30,10 +31,12 @@
   .lv-readonly, .lv-closed, .lv-suspended { background:#fdecea; color:var(--bad); }
   .lv-archived { background:#eceff3; color:#596070; }
   .fg { margin-bottom:12px; } .fg label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
-  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  input, select, textarea { width:100%; padding:10px 13px; border:1.5px solid var(--line); border-radius:12px; font:inherit; background:#fff; }
   .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
-  .btn { display:inline-block; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; cursor:pointer; text-decoration:none; }
+  .btn { display:inline-block; padding:10px 16px; border-radius:12px; font-weight:700; transition:transform .2s; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; cursor:pointer; text-decoration:none; }
+  .btn:active { transform:scale(.96); }
   .btn.ghost { background:#fff; color:var(--accent); } .btn.danger { background:#fff; color:var(--bad); border-color:#f0b7b2; }
+  .ico { width:1.15em; height:1.15em; vertical-align:-.2em; }
   .muted { color:var(--muted); } .small { font-size:12px; }
   .flash { padding:10px 14px; border-radius:8px; margin-bottom:14px; } .flash.error { background:#fdecea; color:var(--bad); } .flash.success { background:#e6f4ec; color:var(--ok); }
   .secret { font:600 18px ui-monospace,Menlo,Consolas,monospace; background:#f2f4f8; padding:8px 12px; border-radius:8px; display:inline-block; user-select:all; }

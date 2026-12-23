@@ -3,18 +3,18 @@
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">🎯 Lidlar — Kanban Doska</h1>
+    <h1 style="margin-bottom:4px;">Lidlar</h1>
     <div style="color:var(--muted);font-size:13px;">Kartochkalarni sichqoncha bilan sudrab boshqa bosqichga o'tkazing.</div>
   </div>
-  <a class="btn primary" href="{{ url_for('lead_add') }}">✨ Yangi lid</a>
+  <a class="btn primary" href="{{ url_for('lead_add') }}">{{ icon('plus') }} Yangi lid</a>
 </div>
 
 {% set col_names = {
-  'yangi': '🆕 Yangi',
-  'qabul_qilindi': '📞 Qabul qilindi',
-  'sinov_darsi': '🎓 Sinov darsi',
-  'kutilmoqda': '⏳ Kutilmoqda',
-  'yozildi': '✅ Yozildi'
+  'yangi': 'Yangi',
+  'qabul_qilindi': 'Qabul qilindi',
+  'sinov_darsi': 'Sinov darsi',
+  'kutilmoqda': 'Kutilmoqda',
+  'yozildi': 'Yozildi'
 } %}
 
 <div class="kanban-wrap">
@@ -36,14 +36,14 @@
           {% if l.ai_score %}<span class="badge info">{{ l.ai_score }}/100</span>{% endif %}
         </div>
         <div style="font-size:12px;color:var(--muted);margin-top:4px;">
-          📱 {{ l.phone }}<br>
-          📘 {{ l.course_name or 'Kurs tanlanmagan' }} · <span class="badge">{{ l.source }}</span>
+          {{ icon('phone') }} {{ l.phone }}<br>
+          {{ icon('book-open') }} {{ l.course_name or 'Kurs tanlanmagan' }} · <span class="badge">{{ l.source }}</span>
         </div>
         {% if l.note %}<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">{{ l.note }}</div>{% endif %}
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:9px;">
           <form method="post" action="{{ url_for('lead_analyze', lid=l.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn sm">✨ AI</button>
+            <button class="btn sm">{{ icon('sparkles') }} AI</button>
           </form>
           {% if l.status != 'yozildi' %}
           <form method="post" action="{{ url_for('lead_convert', lid=l.id) }}">
@@ -64,6 +64,8 @@
   function dragLead(ev, id) {
     draggedLeadId = id;
     ev.dataTransfer.setData('text/plain', String(id));
+    ev.target.classList.add('dragging');
+    ev.target.addEventListener('dragend', () => ev.target.classList.remove('dragging'), {once: true});
   }
   function updateCounts() {
     document.querySelectorAll('.kanban-col').forEach(col => {
@@ -77,6 +79,7 @@
     const card = document.querySelector(`.kanban-card[data-id="${id}"]`);
     if (!card) return;
     colEl.querySelector('.kanban-list').prepend(card);
+    card.classList.remove('landed'); void card.offsetWidth; card.classList.add('landed');
     updateCounts();
     try {
       await fetch(`{{ request.script_root }}/leads/${id}/status`, {

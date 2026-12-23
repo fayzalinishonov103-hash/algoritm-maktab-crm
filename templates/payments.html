@@ -3,14 +3,14 @@
 {% block content %}
 {% include "_finance_tabs.html" %}
 <div class="head-row">
-  <h1>To'lovlar va Oylik Hisob-kitob</h1>
+  <h1>To'lovlar</h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <button type="button" class="btn primary" onclick="document.getElementById('payModal').classList.add('open')">+ To'lov qabul qilish</button>
     {% if session.user.role in ['admin', 'manager', 'accountant'] %}
     <form method="post" action="{{ url_for('charge_month') }}" style="display:flex;gap:6px;align-items:center;" onsubmit="return confirm('Tanlangan oy uchun barcha faol o\'quvchilarga oylik to\'lov hisoblansinmi?')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="month" name="period_month" value="{{ today_str[:7] }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;background:var(--paper);color:var(--ink);">
-      <button class="btn">🧮 Oylik hisoblash</button>
+      <button class="btn">{{ icon('calculator') }} Oylik hisoblash</button>
     </form>
     {% endif %}
   </div>
@@ -18,7 +18,7 @@
 
 <div class="card">
   <div style="margin-bottom:12px;">
-    <input id="paySearch" placeholder="🔍 To'lovlar ichidan qidirish (ism, chek, usul)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:280px;background:var(--bg);color:var(--ink);">
+    <input id="paySearch" placeholder="To'lovlar ichidan qidirish (ism, chek, usul)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:280px;background:var(--bg);color:var(--ink);">
   </div>
   <table id="payTable">
     <thead><tr><th>Chek №</th><th>Sana</th><th>O'quvchi</th><th>Guruh</th><th>Summa</th><th>Usul</th><th>Amal</th></tr></thead>
@@ -34,8 +34,8 @@
           {% if p.is_refund %}<span class="badge bad">Qaytarish</span>{% elif p.refunded|float >= p.amount|float %}<span class="badge bad">Qaytarilgan</span>{% elif p.refunded|float > 0 %}<span class="badge warn">Qisman qaytarilgan: {{ p.refunded | money }}</span>{% endif %}
         </td>
         <td><span class="badge info">{{ p.method }}</span></td>
-        <td style="display:flex;gap:5px;">
-          <a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">🖨️ Chek</a>
+        <td class="acts-cell">
+          <a class="btn sm" href="{{ url_for('receipt', pid=p.id) }}">{{ icon('printer') }} Chek</a>
           {% if not p.is_refund and p.refunded|float < p.amount|float and session.user.role in ['admin', 'manager', 'accountant'] %}
           <details>
             <summary class="btn sm danger">Qaytarish</summary>
@@ -58,8 +58,8 @@
 <div class="modal-backdrop" id="payModal">
   <div class="modal-box" style="max-width:520px;">
     <div class="modal-head">
-      <h2 style="margin:0;">💳 Yangi to'lov qabul qilish</h2>
-      <button type="button" class="modal-close" onclick="document.getElementById('payModal').classList.remove('open')">✕</button>
+      <h2 style="margin:0;">{{ icon('credit-card') }} Yangi to'lov qabul qilish</h2>
+      <button type="button" class="modal-close" onclick="document.getElementById('payModal').classList.remove('open')">{{ icon('x') }}</button>
     </div>
     <form method="post">
       <input type="hidden" name="form_token" value="{{ new_form_token() }}">

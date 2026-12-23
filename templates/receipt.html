@@ -12,7 +12,7 @@
   <p style="font-size:22px;font-weight:800;color:var(--primary);">{{ p.amount | money }} so'm</p>
   <p><strong>Usul:</strong> {{ p.method }}</p>
   <div style="margin:16px auto;max-width:140px;">{{ qr_svg | safe }}</div>
-  <button class="btn primary" onclick="window.print()">🖨️ Chop etish</button>
+  <button class="btn primary" onclick="window.print()">{{ icon('printer') }} Chop etish</button>
   <a class="btn" href="{{ url_for('payments') }}">Orqaga</a>
 </div>
 {% endblock %}

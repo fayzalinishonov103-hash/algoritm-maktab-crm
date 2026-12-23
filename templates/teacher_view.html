@@ -19,7 +19,7 @@
 </div>
 
 <div class="card">
-  <h2>🧮 {{ month }} maoshi qanday hisoblandi</h2>
+  <h2>{{ icon('calculator') }} {{ month }} maoshi qanday hisoblandi</h2>
   <table>
     <tbody>
       <tr><td>Foiz ulushi: {{ sal.tuition | money }} × {{ sal.percent|round(1) }}%</td><td><strong>{{ sal.share | money }}</strong></td></tr>
@@ -48,7 +48,7 @@
       <form method="post" action="{{ url_for('teacher_close_month', tid=teacher.id) }}" onsubmit="return confirm('Oy yopilsinmi? Keyin raqam o\'zgarmaydi.')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="period_month" value="{{ month }}">
-        <button class="btn sm primary">🔒 Oyni yopish</button>
+        <button class="btn sm primary">{{ icon('lock') }} Oyni yopish</button>
       </form>
       {% endif %}
     </div>
@@ -58,7 +58,7 @@
 
 <div class="grid-2">
   <div class="card">
-    <h2>📚 Biriktirilgan guruhlar</h2>
+    <h2>{{ icon('book-open') }} Biriktirilgan guruhlar</h2>
     <table>
       <thead><tr><th>Guruh</th><th>Kurs</th><th>O'quvchilar</th><th>{{ month }} oyligi</th></tr></thead>
       <tbody>
@@ -75,7 +75,7 @@
   </div>
   {% if session.user.role in ['admin', 'accountant'] %}
   <div class="card">
-    <h2>💵 Ish haqi to'lash</h2>
+    <h2>{{ icon('banknote') }} Ish haqi to'lash</h2>
     <form method="post" action="{{ url_for('teacher_payout', tid=teacher.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-grid">

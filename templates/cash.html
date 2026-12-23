@@ -50,7 +50,7 @@
       <input type="hidden" name="branch_id" value="{{ branch_id or '' }}">
       <div class="fg"><label>Sanalgan naqd pul (so'm)</label><input type="number" name="counted_cash" step="1" placeholder="{{ rep.expected_cash|int }}"></div>
       <div class="fg"><label>Izoh</label><input name="note" placeholder="Kassa izohi..."></div>
-      <button class="btn primary">🔒 Kassani yopish</button>
+      <button class="btn primary">{{ icon('lock') }} Kassani yopish</button>
     </form>
     {% endif %}
   </div>

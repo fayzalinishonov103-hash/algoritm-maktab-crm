@@ -3,17 +3,17 @@
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">📌 Menejerlar Vazifalar Markazi</h1>
+    <h1 style="margin-bottom:4px;">Vazifalar</h1>
     <div style="color:var(--muted);font-size:13px;">Lidlar, sinov darslari va qarzdorlar bo'yicha kunlik qo'ng'iroqlar va nazorat.</div>
   </div>
   <button type="button" class="btn primary" onclick="document.getElementById('taskModal').classList.add('open')">+ Yangi vazifa</button>
 </div>
 
 <div class="subtabs">
-  <a class="{{ 'on' if flt == 'pending' }}" href="{{ url_for('tasks_page', filter='pending') }}">⏳ Bajarilmagan</a>
-  <a class="{{ 'on' if flt == 'overdue' }}" href="{{ url_for('tasks_page', filter='overdue') }}">🔴 Muddati o'tgan</a>
-  <a class="{{ 'on' if flt == 'done' }}" href="{{ url_for('tasks_page', filter='done') }}">✅ Bajarilgan</a>
-  <a class="{{ 'on' if flt == 'all' }}" href="{{ url_for('tasks_page', filter='all') }}">📋 Barchasi</a>
+  <a class="{{ 'on' if flt == 'pending' }}" href="{{ url_for('tasks_page', filter='pending') }}">{{ icon('hourglass') }} Bajarilmagan</a>
+  <a class="{{ 'on' if flt == 'overdue' }}" href="{{ url_for('tasks_page', filter='overdue') }}">{{ icon('circle-alert') }} Muddati o'tgan</a>
+  <a class="{{ 'on' if flt == 'done' }}" href="{{ url_for('tasks_page', filter='done') }}">{{ icon('check') }} Bajarilgan</a>
+  <a class="{{ 'on' if flt == 'all' }}" href="{{ url_for('tasks_page', filter='all') }}">{{ icon('clipboard-list') }} Barchasi</a>
 </div>
 
 <div class="card">
@@ -26,7 +26,7 @@
         <td>
           <form method="post" action="{{ url_for('task_toggle', tid=t.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn sm {{ 'primary' if t.status=='done' }}">{{ '✅' if t.status=='done' else '⬜' }}</button>
+            <button class="btn sm {{ 'primary' if t.status=='done' }}">{{ icon('check' if t.status=='done' else 'square') }}</button>
           </form>
         </td>
         <td style="{{ 'text-decoration:line-through;color:var(--muted);' if t.status=='done' }}"><strong>{{ t.title }}</strong></td>
@@ -39,20 +39,20 @@
           {% else %}<span class="badge warn">O'rta</span>{% endif %}
         </td>
         <td>
-          {% if t.lead_name %}🎯 {{ t.lead_name }} ({{ t.lead_phone }}){% endif %}
-          {% if t.student_name %}🎓 <a href="{{ url_for('student_view', sid=t.student_id) }}">{{ t.student_name }}</a>{% endif %}
+          {% if t.lead_name %}{{ icon('target') }} {{ t.lead_name }} ({{ t.lead_phone }}){% endif %}
+          {% if t.student_name %}{{ icon('graduation-cap') }} <a href="{{ url_for('student_view', sid=t.student_id) }}">{{ t.student_name }}</a>{% endif %}
           {% if not t.lead_name and not t.student_name %}—{% endif %}
         </td>
         <td>{{ t.assignee_name or '—' }}</td>
         <td>
           <form method="post" action="{{ url_for('task_delete', tid=t.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn sm danger">✕</button>
+            <button class="btn sm danger">{{ icon('x') }}</button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">Vazifalar yo'q 🎉</td></tr>
+      <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">Vazifalar yo'q</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -61,8 +61,8 @@
 <div class="modal-backdrop" id="taskModal">
   <div class="modal-box" style="max-width:520px;">
     <div class="modal-head">
-      <h2 style="margin:0;">📌 Yangi vazifa qo'shish</h2>
-      <button type="button" class="modal-close" onclick="document.getElementById('taskModal').classList.remove('open')">✕</button>
+      <h2 style="margin:0;">{{ icon('list-todo') }} Yangi vazifa qo'shish</h2>
+      <button type="button" class="modal-close" onclick="document.getElementById('taskModal').classList.remove('open')">{{ icon('x') }}</button>
     </div>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

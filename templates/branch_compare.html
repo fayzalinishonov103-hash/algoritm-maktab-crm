@@ -4,10 +4,10 @@
 {% include "_finance_tabs.html" %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">🏛️ Filiallar Taqqoslash Analitikasi</h1>
+    <h1 style="margin-bottom:4px;">Filiallarni taqqoslash</h1>
     <div style="color:var(--muted);font-size:13px;">Barcha filiallarning shu oydagi tushumi, xarajati, to'lishi va lid konversiyasi yonma-yon.</div>
   </div>
-  <a class="btn" href="{{ url_for('branches_page') }}">⚙️ Filiallarni boshqarish</a>
+  <a class="btn" href="{{ url_for('branches_page') }}">{{ icon('settings') }} Filiallarni boshqarish</a>
 </div>
 
 <div class="grid-2">
@@ -15,7 +15,7 @@
   <div class="card" style="{{ 'border: 2px solid var(--primary);' if s.branch.id == best_id }}">
     <div class="head-row" style="margin-bottom:10px;">
       <h2 style="margin:0;">{{ s.branch.name }}</h2>
-      {% if s.branch.id == best_id %}<span class="badge ok">🏆 Yetakchi filial</span>{% endif %}
+      {% if s.branch.id == best_id %}<span class="badge ok">{{ icon('trophy') }} Yetakchi filial</span>{% endif %}
     </div>
     <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">{{ s.branch.address }} · {{ s.branch.phone }}</div>
     <div class="grid-4" style="margin-bottom:12px;">

@@ -5,10 +5,10 @@
 <div class="head-row">
   <h1>Qarzdorlar bilan ishlash</h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    {% if session.user.role in ['admin', 'manager', 'accountant'] %}<a class="btn" href="{{ url_for('rep_debtors') }}">⬇️ Excel</a>{% endif %}
+    {% if session.user.role in ['admin', 'manager', 'accountant'] %}<a class="btn" href="{{ url_for('rep_debtors') }}">{{ icon('download') }} Excel</a>{% endif %}
     <form method="post" action="{{ url_for('overdue_remind') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn">📲 Ro'yxatni markaz chatiga</button>
+      <button class="btn">{{ icon('send') }} Ro'yxatni markaz chatiga</button>
     </form>
   </div>
 </div>
@@ -20,9 +20,9 @@
   {% endfor %}
 </div>
 <div class="subtabs">
-  <a class="{{ 'on' if tab == 'bugun' }}" href="{{ url_for('overdue', tab='bugun') }}">📞 Bugun qo'ng'iroq ({{ counts.bugun }})</a>
-  <a class="{{ 'on' if tab == 'vada' }}" href="{{ url_for('overdue', tab='vada') }}">🤝 Va'da berganlar ({{ counts.vada }})</a>
-  <a class="{{ 'on' if tab == 'buzildi' }}" href="{{ url_for('overdue', tab='buzildi') }}">⚠️ Va'da buzilgan ({{ counts.buzildi }})</a>
+  <a class="{{ 'on' if tab == 'bugun' }}" href="{{ url_for('overdue', tab='bugun') }}">{{ icon('phone') }} Bugun qo'ng'iroq ({{ counts.bugun }})</a>
+  <a class="{{ 'on' if tab == 'vada' }}" href="{{ url_for('overdue', tab='vada') }}">{{ icon('handshake') }} Va'da berganlar ({{ counts.vada }})</a>
+  <a class="{{ 'on' if tab == 'buzildi' }}" href="{{ url_for('overdue', tab='buzildi') }}">{{ icon('triangle-alert') }} Va'da buzilgan ({{ counts.buzildi }})</a>
   <a class="{{ 'on' if tab == 'hammasi' }}" href="{{ url_for('overdue', tab='hammasi') }}">Hammasi ({{ counts.hammasi }})</a>
 </div>
 <div class="card">
@@ -62,7 +62,7 @@
           {% if bot_ready and d.tg_linked %}
           <form method="post" action="{{ url_for('overdue_remind_parent', sid=d.id) }}" style="margin-top:6px;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn" style="width:100%;">📲 Ota-onaga Telegram eslatma</button>
+            <button class="btn" style="width:100%;">{{ icon('send') }} Ota-onaga Telegram eslatma</button>
           </form>
           {% endif %}
         </td>

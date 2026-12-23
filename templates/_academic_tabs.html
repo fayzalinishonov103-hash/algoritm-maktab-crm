@@ -1,5 +1,5 @@
 {% set ep = request.endpoint or '' %}
 <div class="subtabs">
-  <a class="{{ 'on' if ep.startswith('teacher') }}" href="{{ url_for('teachers') }}">✨ O'qituvchilar</a>
-  <a class="{{ 'on' if ep.startswith('course') }}" href="{{ url_for('courses') }}">📚 Kurslar</a>
+  <a class="{{ 'on' if ep.startswith('teacher') }}" href="{{ url_for('teachers') }}">{{ icon('presentation') }} O'qituvchilar</a>
+  <a class="{{ 'on' if ep.startswith('course') }}" href="{{ url_for('courses') }}">{{ icon('book-open') }} Kurslar</a>
 </div>

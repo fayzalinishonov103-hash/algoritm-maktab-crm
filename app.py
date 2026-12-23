@@ -20,6 +20,7 @@ from flask import (
 from flask.sessions import SecureCookieSessionInterface
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
+from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import config
@@ -843,7 +844,7 @@ def dashboard():
         pay_params,
     )
     pm_total = sum(float(r["total"] or 0) for r in pm_rows) or 1.0
-    pm_colors = ["#5b4bff", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6"]
+    pm_colors = ["#2563eb", "#14a38b", "#f0a020", "#7c5cff", "#e0567a", "#5f7391"]
     circumference = 263.89
     offset = 0.0
     method_donut = []
@@ -2456,7 +2457,7 @@ def pwa_manifest():
 def pwa_sw():
     """Service worker: faqat dizayn fayllarini saqlaydi. Shaxsiy sahifalar (o'quvchilar, pul) telefonda saqlanmaydi."""
     root = request.script_root or ""
-    js = render_template("pwa/sw.js", root=root, static=url_for("static", filename=""), version="v1")
+    js = render_template("pwa/sw.js", root=root, static=url_for("static", filename=""), version=STATIC_VERSION)
     resp = app.response_class(js, mimetype="application/javascript")
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Service-Worker-Allowed"] = f"{root}/"
@@ -3554,14 +3555,14 @@ def api_quick_search():
     role = session["user"].get("role")
     items = []
     nav_links = [
-        {"title": "⚡ Bosh sahifa", "sub": "Panel", "url": url_for("dashboard")},
-        {"title": "🎓 O'quvchilar", "sub": "Ro'yxat", "url": url_for("students")},
-        {"title": "🧩 Guruhlar", "sub": "Guruhlar", "url": url_for("groups")},
-        {"title": "🗓️ Soatbay jadval", "sub": "Dars jadvali", "url": url_for("schedule_page")},
-        {"title": "💎 To'lovlar va Kassa", "sub": "Moliya", "url": url_for("payments")},
-        {"title": "⏳ Qarzdorlar", "sub": "Moliya", "url": url_for("overdue")},
-        {"title": "🎯 Lidlar (Kanban)", "sub": "CRM", "url": url_for("leads")},
-        {"title": "✨ O'qituvchilar", "sub": "Akademik", "url": url_for("teachers")},
+        {"icon": "house", "title": "Bosh sahifa", "sub": "Panel", "url": url_for("dashboard")},
+        {"icon": "graduation-cap", "title": "O'quvchilar", "sub": "Ro'yxat", "url": url_for("students")},
+        {"icon": "users", "title": "Guruhlar", "sub": "Guruhlar", "url": url_for("groups")},
+        {"icon": "calendar-days", "title": "Soatbay jadval", "sub": "Dars jadvali", "url": url_for("schedule_page")},
+        {"icon": "wallet", "title": "To'lovlar va Kassa", "sub": "Moliya", "url": url_for("payments")},
+        {"icon": "hourglass", "title": "Qarzdorlar", "sub": "Moliya", "url": url_for("overdue")},
+        {"icon": "target", "title": "Lidlar (Kanban)", "sub": "CRM", "url": url_for("leads")},
+        {"icon": "presentation", "title": "O'qituvchilar", "sub": "Akademik", "url": url_for("teachers")},
     ]
     ql = q.lower()
     for n in nav_links:
@@ -3571,11 +3572,11 @@ def api_quick_search():
         like = f"%{q}%"
         bf_sql, bf_params = branch_filter_sql()
         for s in query("SELECT id, full_name, phone FROM students WHERE (full_name LIKE %s OR phone LIKE %s) " + bf_sql + "LIMIT 5", [like, like] + bf_params):
-            items.append({"title": f"🎓 {s['full_name']}", "sub": s["phone"], "url": url_for("student_view", sid=s["id"])})
+            items.append({"icon": "graduation-cap", "title": f"{s['full_name']}", "sub": s["phone"], "url": url_for("student_view", sid=s["id"])})
         for g in query("SELECT id, name FROM study_groups WHERE name LIKE %s " + bf_sql + "LIMIT 4", [like] + bf_params):
-            items.append({"title": f"🧩 {g['name']}", "sub": "Guruh", "url": url_for("group_view", gid=g["id"])})
+            items.append({"icon": "users", "title": f"{g['name']}", "sub": "Guruh", "url": url_for("group_view", gid=g["id"])})
         for t in query("SELECT id, full_name, specialty FROM teachers WHERE full_name LIKE %s LIMIT 3", (like,)):
-            items.append({"title": f"✨ {t['full_name']}", "sub": t["specialty"], "url": url_for("teacher_view", tid=t["id"])})
+            items.append({"icon": "presentation", "title": f"{t['full_name']}", "sub": t["specialty"], "url": url_for("teacher_view", tid=t["id"])})
     return jsonify({"items": items[:10]})
 
 
@@ -3738,6 +3739,29 @@ def _qr_svg(data):
 
 
 app.jinja_env.globals["qr_svg"] = _qr_svg
+
+
+def _static_version():
+    """Dizayn fayllari o'zgarganda brauzer va telefon keshini yangilaydigan qisqa belgi."""
+    h = hashlib.sha1()
+    for name in ("fonts.css", "style.css", "app.js", "voxel.js", "landing.css", "landing.js", "icons.svg"):
+        path = os.path.join(app.static_folder, name)
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                h.update(f.read())
+    return h.hexdigest()[:10]
+
+
+STATIC_VERSION = _static_version()
+
+
+def _icon(name, cls=""):
+    """static/icons.svg dagi belgi (Lucide). Matn yonida bezak, shuning uchun ekran o'quvchidan yashirin."""
+    href = url_for("static", filename="icons.svg", v=STATIC_VERSION)
+    return Markup('<svg class="ico {}" aria-hidden="true"><use href="{}#{}"/></svg>').format(cls, href, name)
+
+
+app.jinja_env.globals.update(icon=_icon, static_v=STATIC_VERSION)
 
 
 @app.route("/groups/<int:gid>/parent-links")

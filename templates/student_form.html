@@ -15,9 +15,9 @@
       <div class="fg"><label>Ota-ona telefoni</label><input name="parent_phone" value="{{ student.parent_phone if student else '' }}"></div>
       <div class="fg"><label>Tug'ilgan sana</label><input type="date" name="birth_date" value="{{ student.birth_date if student and student.birth_date else '' }}"></div>
       <div class="fg"><label>Manzil</label><input name="address" value="{{ student.address if student else '' }}"></div>
-      <div class="fg"><label>🍽️ Oshxona oylik (so'm)</label><input type="number" name="meal_fee" min="0" step="10000" value="{{ student.meal_fee|int if student else 0 }}"></div>
-      <div class="fg"><label>🚌 Transport oylik (so'm)</label><input type="number" name="transport_fee" min="0" step="10000" value="{{ student.transport_fee|int if student else 0 }}"></div>
-      <div class="fg"><label>👨‍👩‍👧 Oilaviy chegirma (%)</label><input type="number" name="family_discount_pct" min="0" max="100" value="{{ student.family_discount_pct|int if student else 0 }}"></div>
+      <div class="fg"><label>{{ icon('utensils') }} Oshxona oylik (so'm)</label><input type="number" name="meal_fee" min="0" step="10000" value="{{ student.meal_fee|int if student else 0 }}"></div>
+      <div class="fg"><label>{{ icon('bus') }} Transport oylik (so'm)</label><input type="number" name="transport_fee" min="0" step="10000" value="{{ student.transport_fee|int if student else 0 }}"></div>
+      <div class="fg"><label>{{ icon('users-round') }} Oilaviy chegirma (%)</label><input type="number" name="family_discount_pct" min="0" max="100" value="{{ student.family_discount_pct|int if student else 0 }}"></div>
       <div class="fg">
         <label>Filial</label>
         <select name="branch_id">

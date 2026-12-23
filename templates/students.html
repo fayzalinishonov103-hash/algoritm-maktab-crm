@@ -4,18 +4,18 @@
 <div class="head-row">
   <h1>O'quvchilar</h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a class="btn" href="{{ url_for('students_import') }}">📥 Excel Import</a>
+    <a class="btn" href="{{ url_for('students_import') }}">{{ icon('file-spreadsheet') }} Excel Import</a>
     <button type="button" class="btn primary" onclick="document.getElementById('addStuModal').classList.add('open')">+ Yangi o'quvchi</button>
   </div>
 </div>
 
 <div class="card">
   <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
-    <input id="liveSearch" value="{{ q }}" placeholder="🔍 Tezkor qidiruv (ism, telefon, guruh)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:260px;background:var(--bg);color:var(--ink);">
+    <input id="liveSearch" value="{{ q }}" placeholder="Tezkor qidiruv (ism, telefon, guruh)..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:260px;background:var(--bg);color:var(--ink);">
     <div class="filter-pills">
       <button type="button" class="pill on" onclick="setFilter('all', this)">Barchasi</button>
-      <button type="button" class="pill" onclick="setFilter('debt', this)">⏰ Qarzdorlar</button>
-      <button type="button" class="pill" onclick="setFilter('services', this)">🍽️ Oshxona / Transport</button>
+      <button type="button" class="pill" onclick="setFilter('debt', this)">{{ icon('clock') }} Qarzdorlar</button>
+      <button type="button" class="pill" onclick="setFilter('services', this)">{{ icon('utensils') }} Oshxona / Transport</button>
     </div>
   </div>
 
@@ -37,8 +37,8 @@
         <td class="nowrap">{% if s.phone %}<a class="tel" href="tel:{{ s.phone|replace(' ', '')|replace('-', '') }}">{{ s.phone }}</a>{% endif %}</td>
         <td>{{ s.group_names or '—' }}</td>
         <td class="hide-sm">
-          {% if s.meal_fee > 0 %}<span class="badge info">🍽️ {{ s.meal_fee | money }}</span>{% endif %}
-          {% if s.transport_fee > 0 %}<span class="badge warn">🚌 {{ s.transport_fee | money }}</span>{% endif %}
+          {% if s.meal_fee > 0 %}<span class="badge info">{{ icon('utensils') }} {{ s.meal_fee | money }}</span>{% endif %}
+          {% if s.transport_fee > 0 %}<span class="badge warn">{{ icon('bus') }} {{ s.transport_fee | money }}</span>{% endif %}
           {% if s.meal_fee == 0 and s.transport_fee == 0 %}—{% endif %}
         </td>
         <td>
@@ -56,8 +56,8 @@
 <div class="modal-backdrop" id="addStuModal">
   <div class="modal-box" style="max-width:560px;">
     <div class="modal-head">
-      <h2 style="margin:0;">🎓 Tezkor o'quvchi qo'shish</h2>
-      <button type="button" class="modal-close" onclick="document.getElementById('addStuModal').classList.remove('open')">✕</button>
+      <h2 style="margin:0;">{{ icon('graduation-cap') }} Tezkor o'quvchi qo'shish</h2>
+      <button type="button" class="modal-close" onclick="document.getElementById('addStuModal').classList.remove('open')">{{ icon('x') }}</button>
     </div>
     <form method="post" action="{{ url_for('student_add') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -72,8 +72,8 @@
             {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
           </select>
         </div>
-        <div class="fg"><label>🍽️ Oshxona (so'm)</label><input type="number" name="meal_fee" value="0" step="10000"></div>
-        <div class="fg"><label>🚌 Transport (so'm)</label><input type="number" name="transport_fee" value="0" step="10000"></div>
+        <div class="fg"><label>{{ icon('utensils') }} Oshxona (so'm)</label><input type="number" name="meal_fee" value="0" step="10000"></div>
+        <div class="fg"><label>{{ icon('bus') }} Transport (so'm)</label><input type="number" name="transport_fee" value="0" step="10000"></div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
         <button type="button" class="btn" onclick="document.getElementById('addStuModal').classList.remove('open')">Bekor</button>
