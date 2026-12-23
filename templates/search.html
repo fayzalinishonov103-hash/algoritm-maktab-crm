@@ -4,13 +4,13 @@
 <h1>Qidiruv natijalari: "{{ q }}"</h1>
 <div class="grid-2">
   <div class="card">
-    <h2>🎓 O'quvchilar</h2>
+    <h2>{{ icon('graduation-cap') }} O'quvchilar</h2>
     {% for s in students %}
       <div style="padding:6px 0;"><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.full_name }}</a> — {{ s.phone }}</div>
     {% else %}<p style="color:var(--muted);">Topilmadi</p>{% endfor %}
   </div>
   <div class="card">
-    <h2>👥 Guruhlar va O'qituvchilar</h2>
+    <h2>{{ icon('users-round') }} Guruhlar va O'qituvchilar</h2>
     {% for g in groups %}<div style="padding:6px 0;"><a href="{{ url_for('group_view', gid=g.id) }}">{{ g.name }}</a> ({{ g.schedule_days }})</div>{% endfor %}
     {% for t in teachers %}<div style="padding:6px 0;"><a href="{{ url_for('teacher_view', tid=t.id) }}">{{ t.full_name }}</a> ({{ t.specialty }})</div>{% endfor %}
   </div>

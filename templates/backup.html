@@ -6,7 +6,7 @@
   <h1>Ma'lumotlar bazasi zaxira nusxasi</h1>
   <form method="post" action="{{ url_for('backup_create') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn primary">💾 Hozir zaxira nusxa olish</button>
+    <button class="btn primary">{{ icon('save') }} Hozir zaxira nusxa olish</button>
   </form>
 </div>
 <div class="grid-4">
@@ -28,8 +28,8 @@
         <td>{{ f.total_rows if f.total_rows is defined else '—' }}</td>
         <td>{% if f.verified is defined %}<span class="badge {{ 'ok' if f.verified else 'bad' }}">{{ f.verify_message }}</span><br><small>{{ f.verified_at }}</small>{% else %}—{% endif %}</td>
         <td>{% if f.offsite %}<span class="badge ok">Telegram</span>{% elif f.offsite_message is defined %}<small>{{ f.offsite_message }}</small>{% else %}—{% endif %}</td>
-        <td style="display:flex;gap:5px;">
-          <a class="btn sm" href="{{ url_for('backup_download', name=f.name) }}">⬇ Yuklab olish</a>
+        <td class="acts-cell">
+          <a class="btn sm" href="{{ url_for('backup_download', name=f.name) }}">{{ icon('download') }} Yuklab olish</a>
           <form method="post" action="{{ url_for('backup_verify', name=f.name) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn sm">Tiklab tekshirish</button>

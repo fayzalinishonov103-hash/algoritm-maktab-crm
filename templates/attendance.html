@@ -2,12 +2,12 @@
 {% block title %}Davomat — {{ group.name }}{% endblock %}
 {% block content %}
 <div class="head-row">
-  <h1>✅ Davomat: {{ group.name }}</h1>
+  <h1>Davomat: {{ group.name }}</h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
     <form method="post" action="{{ url_for('attendance_mark_all', gid=group.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="lesson_date" value="{{ lesson_date }}">
-      <button class="btn primary">✅ Hammasini "Keldi" qilish</button>
+      <button class="btn primary">{{ icon('check') }} Hammasini "Keldi" qilish</button>
     </form>
     <a class="btn" href="{{ url_for('group_view', gid=group.id) }}">← Guruhga qaytish</a>
   </div>
@@ -17,7 +17,7 @@
   <form method="post" action="{{ url_for('attendance_checkin', gid=group.id) }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="lesson_date" value="{{ lesson_date }}">
-    <strong>⚡ Tezkor Check-in:</strong>
+    <strong>{{ icon('zap') }} Tezkor Check-in:</strong>
     <input name="student_code" required placeholder="O'quvchi ID, ism yoki telefon..." style="padding:8px 14px;border:var(--bd);border-radius:99px;min-width:250px;background:var(--bg);color:var(--ink);">
     <button class="btn primary sm">Belgilash</button>
   </form>
@@ -25,14 +25,14 @@
 
 <div class="card" style="overflow-x:auto;">
   <div class="head-row" style="margin-bottom:10px;">
-    <h2 style="margin:0;">📊 Oylik Davomat Matritsasi ({{ matrix_month }})</h2>
+    <h2 style="margin:0;">{{ icon('chart-column') }} Oylik davomat ({{ matrix_month }})</h2>
     <form method="get" style="display:flex;gap:8px;align-items:center;">
       <input type="month" name="month" value="{{ matrix_month }}" style="padding:6px 10px;border:var(--bd);border-radius:8px;background:var(--bg);color:var(--ink);">
       <input type="hidden" name="date" value="{{ lesson_date }}">
       <button class="btn sm">Ko'rish</button>
     </form>
   </div>
-  <p style="font-size:12px;color:var(--muted);margin-top:0;">Katakka 1 marta bosing: ✅ Keldi → ❌ Kelmadi → 🟡 Sababli → ⏰ Kechikdi</p>
+  <p style="font-size:12px;color:var(--muted);margin-top:0;">Katakka 1 marta bosing: {{ icon('check') }} Keldi → {{ icon('x') }} Kelmadi → {{ icon('circle-alert') }} Sababli → {{ icon('clock') }} Kechikdi</p>
   <table>
     <thead>
       <tr>
@@ -44,21 +44,21 @@
       </tr>
     </thead>
     <tbody>
-      {% set icons = {'keldi': '✅', 'kelmadi': '❌', 'sababli': '🟡', 'kechikdi': '⏰'} %}
+      {% set icons = {'keldi': 'check', 'kelmadi': 'x', 'sababli': 'circle-alert', 'kechikdi': 'clock'} %}
       {% for m in members %}
       <tr>
         <td><strong>{{ m.full_name }}</strong></td>
         {% for d in matrix_dates %}
         {% set st = matrix_map.get((m.id, d), '') %}
-        <td style="text-align:center;">
+        <td class="att-c" style="text-align:center;">
           <button type="button" class="att-cell-btn {{ st }}"
                   data-sid="{{ m.id }}" data-date="{{ d }}" data-st="{{ st or 'none' }}"
-                  onclick="toggleAtt(this)">{{ icons.get(st, '·') }}</button>
+                  onclick="toggleAtt(this)">{% if st in icons %}{{ icon(icons[st]) }}{% else %}·{% endif %}</button>
         </td>
         {% endfor %}
         <td>
           <span class="badge {{ 'ok' if student_pct[m.id] >= 80 else ('bad' if student_pct[m.id] < 65 else 'warn') }}">{{ student_pct[m.id] }}%</span>
-          {% if student_pct[m.id] < 75 %}<span class="badge bad">⚠️ Xavf</span>{% endif %}
+          {% if student_pct[m.id] < 75 %}<span class="badge bad">{{ icon('triangle-alert') }} Xavf</span>{% endif %}
         </td>
       </tr>
       {% endfor %}
@@ -67,7 +67,7 @@
 </div>
 
 <div class="card">
-  <h2>📅 Kunlik davomat ({{ lesson_date }})</h2>
+  <h2>{{ icon('calendar-days') }} Kunlik davomat ({{ lesson_date }})</h2>
   <form method="get" style="display:flex;gap:10px;align-items:center;margin-bottom:16px;">
     <label><strong>Sana:</strong></label>
     <input type="date" name="date" value="{{ lesson_date }}" style="padding:7px 10px;border:var(--bd);border-radius:8px;background:var(--bg);color:var(--ink);">
@@ -86,10 +86,10 @@
           <td class="nowrap hide-sm">{% if m.phone %}<a class="tel" href="tel:{{ m.phone|replace(' ', '')|replace('-', '') }}">{{ m.phone }}</a>{% endif %}</td>
           <td>
             <select name="status_{{ m.id }}" style="padding:6px 10px;border:var(--bd);border-radius:6px;">
-              <option value="keldi" {{ 'selected' if not cur or cur.status=='keldi' }}>✅ Keldi</option>
-              <option value="kelmadi" {{ 'selected' if cur and cur.status=='kelmadi' }}>❌ Kelmadi</option>
-              <option value="sababli" {{ 'selected' if cur and cur.status=='sababli' }}>🟡 Sababli</option>
-              <option value="kechikdi" {{ 'selected' if cur and cur.status=='kechikdi' }}>⏰ Kechikdi</option>
+              <option value="keldi" {{ 'selected' if not cur or cur.status=='keldi' }}>Keldi</option>
+              <option value="kelmadi" {{ 'selected' if cur and cur.status=='kelmadi' }}>Kelmadi</option>
+              <option value="sababli" {{ 'selected' if cur and cur.status=='sababli' }}>Sababli</option>
+              <option value="kechikdi" {{ 'selected' if cur and cur.status=='kechikdi' }}>Kechikdi</option>
             </select>
           </td>
           <td><input name="note_{{ m.id }}" value="{{ cur.note if cur else '' }}" placeholder="Izoh..." style="padding:6px 10px;border:var(--bd);border-radius:6px;width:100%;"></td>
@@ -103,14 +103,14 @@
 
 <script>
   const order = ['keldi', 'kelmadi', 'sababli', 'kechikdi'];
-  const ico = {keldi: '✅', kelmadi: '❌', sababli: '🟡', kechikdi: '⏰'};
+  const ico = {keldi: `{{ icon('check') }}`, kelmadi: `{{ icon('x') }}`, sababli: `{{ icon('circle-alert') }}`, kechikdi: `{{ icon('clock') }}`};
   async function toggleAtt(btn) {
     const cur = btn.dataset.st;
     const idx = order.indexOf(cur);
     const next = order[(idx + 1) % order.length];
     btn.dataset.st = next;
-    btn.className = 'att-cell-btn ' + next;
-    btn.textContent = ico[next];
+    btn.className = 'att-cell-btn pop ' + next;
+    btn.innerHTML = ico[next];
     try {
       await fetch('{{ request.script_root }}/api/attendance/toggle', {
         method: 'POST',

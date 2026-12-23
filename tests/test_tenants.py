@@ -140,7 +140,7 @@ def test_root_and_panel_access(mt):
     c = mt.app.test_client()
     r = c.get("/")
     page = r.get_data(as_text=True)
-    assert r.status_code == 200 and "14 kunlik bepul sinovga ariza" in page and "199 000" in page
+    assert r.status_code == 200 and "14 kun bepul ishlatib ko'ring" in page and "199 000" in page
     assert "/kirish" in page  # markazga kirish havolasi
     # Ariza platforma bazasiga tushadi va panelda ko'rinadi
     c.post("/", data={"full_name": "Sardor", "center_name": "Bilim markazi", "phone": "+998 90 123 45 67",

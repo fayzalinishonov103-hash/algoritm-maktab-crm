@@ -4,7 +4,7 @@
 {% include "_finance_tabs.html" %}
 <h1>Xarajatlar</h1>
 <div class="card">
-  <h2>➕ Yangi xarajat</h2>
+  <h2>{{ icon('plus') }} Yangi xarajat</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-grid">

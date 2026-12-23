@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Mening guruhlarim — {{ site.school_name }}{% endblock %}
 {% block content %}
-<div class="head-row"><h1>Mening guruhlarim</h1><a class="btn" href="{{ url_for('schedule_page') }}">🗓️ Jadval</a></div>
+<div class="head-row"><h1>Mening guruhlarim</h1><a class="btn" href="{{ url_for('schedule_page') }}">{{ icon('calendar-days') }} Jadval</a></div>
 {% if groups %}
 <div class="mg-grid">
   {% for g in groups %}
@@ -12,13 +12,13 @@
     </div>
     <div class="mg-meta">{{ g.course_name }}</div>
     <div class="mg-info">
-      <span>🕒 {{ g.schedule_days }} · {{ g.schedule_time }}</span>
-      <span>🚪 {{ g.room_name or 'xona belgilanmagan' }}</span>
-      <span>👥 {{ g.student_count }} / {{ g.max_students }} o'quvchi</span>
+      <span>{{ icon('clock') }} {{ g.schedule_days }} · {{ g.schedule_time }}</span>
+      <span>{{ icon('door-open') }} {{ g.room_name or 'xona belgilanmagan' }}</span>
+      <span>{{ icon('users-round') }} {{ g.student_count }} / {{ g.max_students }} o'quvchi</span>
     </div>
     <div class="mg-actions">
-      <a class="btn primary" href="{{ url_for('attendance', gid=g.id) }}">✅ Davomat</a>
-      <a class="btn" href="{{ url_for('grades_page', gid=g.id) }}">📝 Baholar</a>
+      <a class="btn primary" href="{{ url_for('attendance', gid=g.id) }}">{{ icon('calendar-check') }} Davomat</a>
+      <a class="btn" href="{{ url_for('grades_page', gid=g.id) }}">{{ icon('clipboard-pen') }} Baholar</a>
     </div>
   </div>
   {% endfor %}

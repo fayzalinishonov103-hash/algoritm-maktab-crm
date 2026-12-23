@@ -1,44 +1,54 @@
 {% extends "base.html" %}
 {% block title %}Kirish — {{ site.school_name }}{% endblock %}
 {% block content %}
+{% set failed = get_flashed_messages(category_filter=['error']) %}
 <div class="login-split">
   <div class="login-hero">
-    <div style="display:inline-flex;align-items:center;gap:12px;">
-      {% with size=48, dark=False %}{% include "_brand_mark.html" %}{% endwith %}
-      <span style="font-size:22px;font-weight:800;">{{ site.school_name }}</span>
-    </div>
-    <h1>Zamonaviy Ta'lim va Maktab Boshqaruvi</h1>
-    <p>{{ site.school_subtitle }} — o'quvchilar, soatbay dars jadvali, moliyaviy hisob-kitoblar va AI yordamchi bitta ekotizimda.</p>
-    <div class="hero-pills">
-      <span class="hero-pill">🗓️ Soatbay Dars Jadvali</span>
-      <span class="hero-pill">💎 Avto Hisob-kitob</span>
-      <span class="hero-pill">🎯 Kanban CRM</span>
-      <span class="hero-pill">✨ AI Yordamchi</span>
+    <canvas id="voxels" aria-hidden="true"></canvas>
+    <div class="login-brand">{% with size=44, dark=False %}{% include "_brand_mark.html" %}{% endwith %}{{ site.school_name }}</div>
+    <div>
+      <h1>Bugungi ish shu yerdan boshlanadi</h1>
+      <p>{{ site.school_subtitle }}: darslar, davomat, to'lovlar va qarzdorlar bitta joyda.</p>
     </div>
   </div>
-
-  <div class="login-card">
-    <h2 style="margin-bottom:6px;font-size:20px;">Tizimga kirish</h2>
-    <p style="color:var(--muted);font-size:13px;margin:0 0 18px;">Xodim hisobingiz ma'lumotlarini kiriting</p>
-    <form method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="fg">
-        <label>Login</label>
-        <input name="username" required autofocus placeholder="admin">
+  <div class="login-side">
+    <div class="login-card{{ ' shake' if failed }}">
+      <h2 style="margin-bottom:4px;">Tizimga kirish</h2>
+      <p style="color:var(--muted);margin:0 0 22px;">Xodim hisobingiz bilan kiring</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="fg">
+          <label for="lg-user">Login</label>
+          <input id="lg-user" name="username" required autofocus autocomplete="username" autocapitalize="none">
+        </div>
+        <div class="fg">
+          <label for="lg-pass">Parol</label>
+          <input id="lg-pass" type="password" name="password" required autocomplete="current-password">
+        </div>
+        <button class="btn primary" style="width:100%;padding:15px;font-size:16px;margin-top:6px;">Kirish</button>
+      </form>
+      <div style="margin-top:20px;font-size:14px;color:var(--muted);">
+        {% if demo_passwords %}
+        <div style="margin-bottom:8px;">Demo: <code>admin</code> / <code>admin123</code>, <code>manager</code> / <code>manager123</code></div>
+        {% endif %}
+        <a href="{{ url_for('apply') }}">Kursga onlayn yozilish</a>
       </div>
-      <div class="fg">
-        <label>Parol</label>
-        <input type="password" name="password" required placeholder="••••••••">
-      </div>
-      <button class="btn primary" style="width:100%;justify-content:center;padding:11px;font-size:14px;">Kirish →</button>
-    </form>
-    <div style="margin-top:16px;padding-top:14px;border-top:var(--bd);font-size:12px;color:var(--muted);">
-      {% if demo_passwords %}
-      <div><strong>Demo kirishlar:</strong></div>
-      <div>Admin: <code>admin</code> / <code>admin123</code> · Menejer: <code>manager</code> / <code>manager123</code></div>
-      {% endif %}
-      <div style="margin-top:8px;"><a href="{{ url_for('apply') }}">📝 Onlayn kursga yozilish sahifasi</a></div>
     </div>
   </div>
 </div>
+<script src="{{ url_for('static', filename='voxel.js', v=static_v) }}"></script>
+<script>
+  (function () {
+    const own = {{ (site.school_name == product) | tojson }};
+    const shapes = (own ? ['belgi'] : []).concat(['kalendar', 'ustunlar', 'xabar']);
+    try {
+      const v = EduVoxels(document.getElementById('voxels'), {
+        shapes: shapes,
+        place: (p, asp) => innerWidth > 900 ? {x: 0, y: 0.16, zoom: Math.min(2.2, 2.3 * asp)} : {x: 0.3, y: 0.24, zoom: 1.5},
+      });
+      let i = 0, d = 1;
+      if (v) setInterval(() => { if (document.hidden) return; if (i + d >= shapes.length || i + d < 0) d = -d; i += d; v.go(i); }, 5500);
+    } catch (e) { document.getElementById('voxels').classList.add('no-gl'); }
+  })();
+</script>
 {% endblock %}

@@ -11,7 +11,7 @@
 </div>
 {% if closed %}
 <div class="card">
-  <p style="margin-top:0;"><span class="badge ok">🔒 {{ month }} yopilgan</span> Bu oyga to'lov, xarajat, maosh va oylik hisob kiritib yoki o'chirib bo'lmaydi.</p>
+  <p style="margin-top:0;"><span class="badge ok">{{ icon('lock') }} {{ month }} yopilgan</span> Bu oyga to'lov, xarajat, maosh va oylik hisob kiritib yoki o'chirib bo'lmaydi.</p>
   {% if session.user.role == 'admin' %}
   <form method="post" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -37,7 +37,7 @@
   <form method="post" onsubmit="return confirm('{{ month }} oyini yopasizmi? Ustozlar maoshi ham yopiladi.');">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="month" value="{{ month }}">
-    <button class="btn primary" {{ 'disabled' if checks and checks[0][0] == 'bad' and 'tugamagan' in checks[0][1] }}>🔒 {{ month }} oyini yopish</button>
+    <button class="btn primary" {{ 'disabled' if checks and checks[0][0] == 'bad' and 'tugamagan' in checks[0][1] }}>{{ icon('lock') }} {{ month }} oyini yopish</button>
   </form>
 </div>
 {% endif %}

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head-row">
   <div>
-    <h1 style="margin-bottom:4px;">📅 Soatbay Dars Jadvali</h1>
+    <h1 style="margin-bottom:4px;">Dars jadvali</h1>
     <div style="color:var(--muted);font-size:13px;">Istalgan bo'sh katak ustiga bosing va o'sha soatga dars biriktiring (xona va o'qituvchi bandligi avtomatik tekshiriladi).</div>
   </div>
   {% if session.user.role in ['admin', 'manager'] %}
@@ -62,15 +62,15 @@
           <div class="tt-lesson c{{ l.group_id % 4 }}">
             <a class="tt-title" href="{{ url_for('group_view', gid=l.group_id) }}">{{ l.group_name }}</a>
             <div class="tt-meta">
-              🕒 {{ l.start_time }}–{{ l.end_time }}<br>
-              ✨ {{ l.teacher_name or '—' }}<br>
-              🏛️ {{ l.room_name or '—' }}
+              {{ icon('clock') }} {{ l.start_time }}–{{ l.end_time }}<br>
+              {{ icon('user-round') }} {{ l.teacher_name or '—' }}<br>
+              {{ icon('building-2') }} {{ l.room_name or '—' }}
             </div>
-            <span class="cap-pill {{ 'full' if l.student_count >= l.room_capacity }}">👥 {{ l.student_count }} / {{ l.room_capacity }} o'rin</span>
+            <span class="cap-pill {{ 'full' if l.student_count >= l.room_capacity }}">{{ icon('users-round') }} {{ l.student_count }} / {{ l.room_capacity }} o'rin</span>
             {% if session.user.role in ['admin', 'manager'] %}
             <form method="post" action="{{ url_for('schedule_delete', sid=l.id) }}" onsubmit="return confirm('Jadvaldan o\'chirilsinmi?')">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="tt-del" title="O'chirish">✕</button>
+              <button class="tt-del" title="O'chirish">{{ icon('x') }}</button>
             </form>
             {% endif %}
           </div>
@@ -90,8 +90,8 @@
 <div class="modal-backdrop" id="slotModal">
   <div class="modal-box">
     <div class="modal-head">
-      <h2 style="margin:0;">➕ Soatga dars biriktirish</h2>
-      <button type="button" class="modal-close" onclick="closeSlotModal()">✕</button>
+      <h2 style="margin:0;">{{ icon('plus') }} Soatga dars biriktirish</h2>
+      <button type="button" class="modal-close" onclick="closeSlotModal()">{{ icon('x') }}</button>
     </div>
     <form method="post" action="{{ url_for('schedule_add') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

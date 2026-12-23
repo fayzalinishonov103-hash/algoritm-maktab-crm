@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 
@@ -220,10 +221,24 @@ def test_all_pages_render_for_each_role(A, client):
 # ---------- 8. Ctrl+K qidiruvi nomlarni HTML sifatida qo'ymaydi (XSS) ----------
 
 def test_command_palette_does_not_render_names_as_html():
-    with open(os.path.join(ROOT, "templates", "base.html"), encoding="utf-8") as f:
-        html = f.read()
-    assert "cmdList.innerHTML" not in html
-    assert "span.textContent = it.title" in html
+    with open(os.path.join(ROOT, "static", "app.js"), encoding="utf-8") as f:
+        js = f.read()
+    assert "innerHTML" not in js
+    assert "span.textContent = it.title" in js
+
+
+def test_every_icon_exists_in_sprite():
+    """Shablonlarda ishlatilgan har bir belgi static/icons.svg da bor (aks holda bo'sh joy chiqadi)."""
+    with open(os.path.join(ROOT, "static", "icons.svg"), encoding="utf-8") as f:
+        have = set(re.findall(r'<symbol id="([a-z0-9-]+)"', f.read()))
+    used = set()
+    for folder, _, files in os.walk(os.path.join(ROOT, "templates")):
+        for name in files:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                used |= set(re.findall(r"icon\('([a-z0-9-]+)'\)", f.read()))
+    with open(os.path.join(ROOT, "app.py"), encoding="utf-8") as f:
+        used |= set(re.findall(r'"icon": "([a-z0-9-]+)"', f.read()))
+    assert used and used <= have, used - have
 
 
 # ---------- 9. AI yordamchi boshqa filial/guruh ma'lumotini ko'rmaydi ----------

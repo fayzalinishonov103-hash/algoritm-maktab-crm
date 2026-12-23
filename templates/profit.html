@@ -12,7 +12,7 @@
       {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.name }}</option>{% endfor %}
     </select>
     <button class="btn">Ko'rsatish</button>
-    <a class="btn" href="{{ url_for('rep_profit', **{'from': rep.date_from, 'to': rep.date_to, 'branch_id': branch_id or ''}) }}">⬇ Excel</a>
+    <a class="btn" href="{{ url_for('rep_profit', **{'from': rep.date_from, 'to': rep.date_to, 'branch_id': branch_id or ''}) }}">{{ icon('download') }} Excel</a>
   </form>
 </div>
 <div class="grid-4">
@@ -41,7 +41,7 @@
 
 <div class="grid-2">
   <div class="card">
-    <h2>📊 Oylar kesimida tushum</h2>
+    <h2>{{ icon('chart-column') }} Oylar kesimida tushum</h2>
     <table>
       <thead><tr><th>Oy</th><th>Tushum</th></tr></thead>
       <tbody>
@@ -52,7 +52,7 @@
     </table>
   </div>
   <div class="card">
-    <h2>📉 Xarajatlar turlari bo'yicha</h2>
+    <h2>{{ icon('trending-down') }} Xarajatlar turlari bo'yicha</h2>
     <table>
       <thead><tr><th>Kategoriya</th><th>Summa</th></tr></thead>
       <tbody>

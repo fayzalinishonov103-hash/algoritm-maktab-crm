@@ -5,7 +5,7 @@
 <h1>Filiallar va xonalar</h1>
 <div class="grid-2">
   <div class="card">
-    <h2>🏢 Yangi filial</h2>
+    <h2>{{ icon('building-2') }} Yangi filial</h2>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="fg"><label>Nomi *</label><input name="name" required></div>
@@ -15,7 +15,7 @@
     </form>
   </div>
   <div class="card">
-    <h2>🚪 Yangi xona</h2>
+    <h2>{{ icon('door-open') }} Yangi xona</h2>
     <form method="post" action="{{ url_for('room_add') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="fg"><label>Filial</label><select name="branch_id">{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>

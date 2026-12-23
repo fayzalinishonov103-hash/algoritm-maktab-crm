@@ -4,7 +4,7 @@
 <div class="head-row">
   <h1>{{ student.full_name }}</h1>
   <div style="display:flex;gap:8px;">
-    <a class="btn" href="{{ url_for('student_edit', sid=student.id) }}">✏️ Tahrirlash</a>
+    <a class="btn" href="{{ url_for('student_edit', sid=student.id) }}">{{ icon('pencil') }} Tahrirlash</a>
     <form method="post" action="{{ url_for('student_delete', sid=student.id) }}" onsubmit="return confirm('O\'chirilsinmi? To\'lov tarixi bor o\'quvchi arxivga o\'tkaziladi.')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn danger">O'chirish</button>
@@ -15,13 +15,13 @@
 <div class="grid-4">
   <div class="kpi"><div class="lbl">Telefon</div><div class="val" style="font-size:18px;">{{ student.phone }}</div><div class="sub">Ota-ona: {{ student.parent_phone or '—' }}</div></div>
   <div class="kpi"><div class="lbl">Balans <a href="#hisob" style="font-size:12px;">(izohi)</a></div><div class="val" style="font-size:20px;color:{{ 'var(--red)' if student.balance < 0 else 'var(--accent)' }};">{{ student.balance | money }} so'm</div></div>
-  <div class="kpi"><div class="lbl">Qo'shimcha xizmatlar</div><div class="val" style="font-size:14px;">🍽️ {{ student.meal_fee | money }} · 🚌 {{ student.transport_fee | money }}</div><div class="sub">Oilaviy chegirma: {{ student.family_discount_pct|int }}%</div></div>
+  <div class="kpi"><div class="lbl">Qo'shimcha xizmatlar</div><div class="val" style="font-size:14px;">{{ icon('utensils') }} {{ student.meal_fee | money }} · {{ icon('bus') }} {{ student.transport_fee | money }}</div><div class="sub">Oilaviy chegirma: {{ student.family_discount_pct|int }}%</div></div>
   <div class="kpi"><div class="lbl">Filial & Holat</div><div class="val" style="font-size:16px;">{{ student.branch_name or '—' }}</div><div class="sub">{{ {'active': 'Faol', 'archived': 'Arxivda', 'graduated': 'Bitirgan', 'left': 'Ketgan', 'paused': 'Muzlatilgan'}.get(student.status, student.status) }}</div></div>
 </div>
 
 <div class="grid-2">
   <div class="card">
-    <h2>👥 Guruhlari</h2>
+    <h2>{{ icon('users-round') }} Guruhlari</h2>
     <table>
       <thead><tr><th>Guruh</th><th>O'qituvchi</th><th>Narx / chegirma</th><th>Holat</th><th>Amal</th></tr></thead>
       <tbody>
@@ -91,7 +91,7 @@
   </div>
 
   <div class="card">
-    <h2>💳 To'lovlar tarixi</h2>
+    <h2>{{ icon('credit-card') }} To'lovlar tarixi</h2>
     <table>
       <thead><tr><th>Sana</th><th>Summa</th><th>Usul</th><th>Chek</th></tr></thead>
       <tbody>
@@ -110,7 +110,7 @@
 
 {% if debt_history %}
 <div class="card">
-  <h2>📞 Qarz bo'yicha aloqalar</h2>
+  <h2>{{ icon('phone') }} Qarz bo'yicha aloqalar</h2>
   <table>
     <thead><tr><th>Sana</th><th>Natija</th><th>Va'da</th><th>Izoh</th><th>Kim</th></tr></thead>
     <tbody>{% for a in debt_history %}
@@ -124,7 +124,7 @@
 
 {% if session.user.role in ['admin', 'manager', 'receptionist'] %}
 <div class="card" id="ota-ona">
-  <h2>📲 Ota-ona Telegram boti</h2>
+  <h2>{{ icon('send') }} Ota-ona Telegram boti</h2>
   {% if not parent_bot_ready %}
   <p style="margin:0;">Bot hali ulanmagan.{% if session.user.role == 'admin' %} <a href="{{ url_for('telegram_bot_settings') }}">Sozlamalarda ulang</a>.{% endif %}</p>
   {% else %}
@@ -158,7 +158,7 @@
 {% endif %}
 
 <div class="card">
-  <h2>📆 Bo'lib to'lash grafigi (Shartnoma to'lovlari)</h2>
+  <h2>{{ icon('calendar-days') }} Bo'lib to'lash grafigi (Shartnoma to'lovlari)</h2>
   <form method="post" action="{{ url_for('installment_add', sid=student.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input name="title" required placeholder="Masalan: 1-qism to'lov" style="padding:7px 10px;border:var(--bd);border-radius:8px;min-width:180px;">
@@ -186,7 +186,7 @@
             <input type="hidden" name="form_token" value="{{ new_form_token() }}">
             <input type="number" name="amount" min="1" max="{{ (i.amount|float - i.paid_amount|float)|int }}" value="{{ (i.amount|float - i.paid_amount|float)|int }}" style="width:110px;">
             <select name="method"><option value="naqd">naqd</option><option value="karta">karta</option><option value="click">click</option><option value="payme">payme</option><option value="uzum">uzum</option><option value="bank">bank</option></select>
-            <button class="btn sm primary">✅ To'lash</button>
+            <button class="btn sm primary">{{ icon('check') }} To'lash</button>
           </form>
           {% endif %}
         </td>
@@ -199,7 +199,7 @@
 </div>
 <div class="card" id="hisob">
   <div class="head-row" style="margin:0 0 10px;">
-    <h2 style="margin:0;">📒 Balans izohi (hisob daftari)</h2>
+    <h2 style="margin:0;">{{ icon('notebook-text') }} Balans izohi (hisob daftari)</h2>
     {% if (ledger_total - (student.balance|float))|abs >= 1 %}
       <span class="badge bad">Balans ({{ student.balance | money }}) yozuvlar yig'indisidan ({{ ledger_total | money }}) farq qiladi</span>
     {% else %}

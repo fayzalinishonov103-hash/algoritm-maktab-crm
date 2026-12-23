@@ -4,11 +4,11 @@
 <div class="head-row">
   <h1>{{ group.name }} <span class="badge info">{{ group.course_name }}</span></h1>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a class="btn primary" href="{{ url_for('attendance', gid=group.id) }}">✅ Davomat</a>
-    <a class="btn" href="{{ url_for('grades_page', gid=group.id) }}">📝 Baholar</a>
-    {% if session.user.role in ['admin', 'manager', 'receptionist'] %}<a class="btn" href="{{ url_for('group_parent_links', gid=group.id) }}">📲 Ota-onalar QR</a>{% endif %}
+    <a class="btn primary" href="{{ url_for('attendance', gid=group.id) }}">{{ icon('calendar-check') }} Davomat</a>
+    <a class="btn" href="{{ url_for('grades_page', gid=group.id) }}">{{ icon('clipboard-pen') }} Baholar</a>
+    {% if session.user.role in ['admin', 'manager', 'receptionist'] %}<a class="btn" href="{{ url_for('group_parent_links', gid=group.id) }}">{{ icon('send') }} Ota-onalar QR</a>{% endif %}
     {% if session.user.role in ['admin', 'manager'] %}
-    <a class="btn" href="{{ url_for('group_edit', gid=group.id) }}">✏️ Tahrir</a>
+    <a class="btn" href="{{ url_for('group_edit', gid=group.id) }}">{{ icon('pencil') }} Tahrir</a>
     {% endif %}
   </div>
 </div>
@@ -22,7 +22,7 @@
 
 {% if session.user.role in ['admin', 'manager', 'receptionist'] and available_students %}
 <div class="card">
-  <h2>➕ Guruhga o'quvchi qo'shish</h2>
+  <h2>{{ icon('plus') }} Guruhga o'quvchi qo'shish</h2>
   <form method="post" action="{{ url_for('group_enroll', gid=group.id) }}" style="display:flex;gap:10px;flex-wrap:wrap;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <select name="student_id" required style="padding:8px 12px;border:var(--bd);border-radius:8px;min-width:260px;">
@@ -36,7 +36,7 @@
 {% endif %}
 
 <div class="card">
-  <h2>🎓 Guruh o'quvchilari ({{ members|length }})</h2>
+  <h2>{{ icon('graduation-cap') }} Guruh o'quvchilari ({{ members|length }})</h2>
   <table>
     <thead><tr><th>Ism Familiya</th><th>Telefon</th><th>Balans</th><th>Oylik to'lov</th></tr></thead>
     <tbody>

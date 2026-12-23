@@ -17,7 +17,7 @@
   <form method="post" style="margin-top:12px;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="send">
-    <button class="btn">📲 Hozir yuborish</button>
+    <button class="btn">{{ icon('send') }} Hozir yuborish</button>
   </form>
   <p style="font-size:12px;opacity:.7;margin-bottom:0;">Markaz Telegram chatiga yuboriladi{% if tenant %} (Sozlamalardagi chat ID){% endif %}.</p>
 </div>
