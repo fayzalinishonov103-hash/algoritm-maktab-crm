@@ -42,7 +42,7 @@ b, .sum, .amt, .count { font-variant-numeric: tabular-nums; }
 .motion .caps { z-index: 1; }
 .caps { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 .cap { max-width: 600px; padding: 60px 0; } .cap p { margin-top: 22px; font-size: clamp(17px, 1.45vw, 20px); color: #c6d3ec; max-width: 520px; }
-.cap h1 { width: max-content; max-width: 100vw; font-size: clamp(44px, 5.7vw, 86px); letter-spacing: -.05em; line-height: .98; } .cap h1 .ln { display: block; overflow: hidden; padding-bottom: .12em; margin-bottom: -.12em; } .cap h1 i { display: block; font-style: normal; }
+.cap h1 { width: max-content; max-width: 100vw; font-size: clamp(44px, 5.7vw, 86px); letter-spacing: -.05em; line-height: .98; } .cap h1 .ln { display: block; overflow: hidden; padding-bottom: .24em; margin-bottom: -.24em; } .cap h1 i { display: block; font-style: normal; }
 .cap .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
 .count { margin-top: 26px; font-size: clamp(44px, 6vw, 84px); font-weight: 800; letter-spacing: -.045em; line-height: 1; color: var(--pale); } .count span { font-size: .34em; letter-spacing: -.01em; }
 .ticks { display: none; }
